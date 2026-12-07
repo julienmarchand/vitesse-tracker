@@ -1,0 +1,428 @@
+#!/usr/bin/env python3
+"""Collecte les résultats de resultatsendirect.org, associe les vidéos YouTube et génère index.html.
+
+Usage:  python3 collecte.py                 (télécharge tout, écrit index.html)
+        python3 collecte.py --hors-ligne    (n'utilise que le dossier cache/)
+Aucune dépendance: bibliothèque standard de Python 3.9+.
+"""
+import argparse, collections, csv, html.parser, io, json, os, re, shutil, subprocess, sys, unicodedata, urllib.parse, urllib.request, xml.etree.ElementTree as ET
+from datetime import date, timedelta
+from decimal import Decimal
+
+BASE = 'https://resultatsendirect.org/gcpvsync/'
+# Flux YouTube (RSS). Ajoutez ici l'identifiant de la 2e chaîne (@PatinVitesseQcCDG) quand vous l'avez.
+# Listes de compétitions (une par saison). Les fichiers .txt de chaque compétition sont lus au même endroit.
+LISTES = ['compes.json']   # saison courante; les saisons passées viennent des PDF de PVQ (SAISONS_PDF)
+# Page « Résultats » de chaque saison passée sur le site de Patinage de vitesse Québec
+SAISONS_PDF = {'2025-2026': 'https://www.patinagedevitessequebec.ca/fr/fichiers/10789.html',
+               '2024-2025': 'https://www.patinagedevitessequebec.ca/fr/fichiers/10161.html'}
+VIDEOS_VUS = 'videos_vus.json'  # mémoire des vidéos déjà vues: un flux RSS ne contient que les ~15 plus récentes
+FLUX = ['https://www.youtube.com/feeds/videos.xml?channel_id=UC4H5zRPOMLrn1X3CQ6lkYmg',
+        'https://www.youtube.com/feeds/videos.xml?playlist_id=PLq7_k0MCehj8WAy26TLDw9b2FWcyDX1m6']
+SAISON = 2026  # année de début de la saison (sert aux dates sans année)
+# Codes de clubs du système longue piste -> noms complets des fichiers GCPV. Codes inconnus: affichés tels quels.
+CODES = {'AMQ': 'Amqui', 'BRM': 'Brampton', 'CGY': 'Calgary', 'CTG': 'Châteauguay', 'DRU': 'Drummondville', 'GAT': 'Gatineau',
+         'GLO': 'Gloucester Concordes', 'HAM': 'Hamilton', 'KIT': 'Kitchener-Waterloo Sertoma', 'LAV': 'CRCP-Laval',
+         'CRCP-LAVAL': 'CRCP-Laval', 'CRCP \x13 LAV': 'CRCP-Laval', 'LEV': 'Lévis', 'LMI': 'La Mitis', 'LON': 'Longueuil',
+         'MAH': 'Montréal-Ahuntsic', 'MCS': 'Montréal Centre-Sud', 'MGA': 'Montréal-Gadbois', 'MIL': 'Milton',
+         'OTP': 'Ottawa Pacers', 'OTT': 'Ottawa Pacers', 'RDL': 'Rivière-du-Loup', 'RIM': 'Rimouski', 'RLA': 'Région Lanaudière',
+         'SHE': 'Sherbrooke', 'SJU': 'Sainte-Julie', 'SPE': 'Speedy kids oval program society', 'TRI': 'Trois-Rivières',
+         'VQC': 'Ville de Québec'}
+# Variantes d'un même club (comparées sans accents ni ponctuation) -> nom retenu
+ALIAS_CLUBS = {'CPVVQ': 'Ville de Québec', 'VQC': 'Ville de Québec', 'Ste-Julie': 'Sainte-Julie', 'Chateauguay': 'Châteauguay',
+               'Région Lanaudière': 'Lanaudière', 'Montréal Ahuntsic': 'Montréal-Ahuntsic', 'Montréal Centre-Sud': 'Montréal-Centre-Sud',
+               'Mitis': 'La Mitis', 'New Brunswick': 'Nouveau-Brunswick', "Pays d'en haut": "Pays d'en Haut", 'MSJ': 'Mirabel-St-Jérôme'}
+MOIS = {'janvier': 1, 'février': 2, 'mars': 3, 'avril': 4, 'mai': 5, 'juin': 6, 'juillet': 7, 'août': 8,
+        'sept': 9, 'septembre': 9, 'oct': 10, 'octobre': 10, 'nov': 11, 'novembre': 11, 'décembre': 12}
+
+def norm(s):
+    s = unicodedata.normalize('NFD', s).encode('ascii', 'ignore').decode()
+    return re.sub(r'\s+', ' ', s.lower()).strip()
+
+def cle_club(c): return re.sub(r'[^a-z0-9]', '', norm(c))
+_ALIAS = {cle_club(k): v for k, v in ALIAS_CLUBS.items()}
+def canon(club):
+    club = club.strip()
+    return _ALIAS.get(cle_club(club), club)
+
+def fetch(url, cache, hors_ligne, valide=None):
+    """Texte de l'URL (copié dans cache/), ou None si indisponible. Une réponse refusée par `valide` (ex. la page d'accueil
+    que le serveur renvoie pour une adresse inconnue) n'écrase pas le cache."""
+    chemin = os.path.join(cache, re.sub(r'[^\w.-]', '_', url.split('//')[-1]))
+    if not hors_ligne:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'patinage-site'}), timeout=30) as r:
+                texte = r.read().decode('utf-8')
+            if valide is None or valide(texte):
+                open(chemin, 'w', encoding='utf-8').write(texte)
+                return texte
+        except Exception as e:
+            print(f'  ! {url}: {e}', file=sys.stderr)
+    if os.path.exists(chemin):
+        texte = open(chemin, encoding='utf-8').read()
+        if valide is None or valide(texte): return texte
+    return None
+
+def temps(t):
+    """'2.3013' -> '2:30.13'; '0.45141' -> '45.141' (format GCPV: minutes.SSfff). Arrondi à 5 décimales: certains fichiers
+    contiennent du bruit de calcul ('0.43440000000000006')."""
+    m, f = str(Decimal(t).quantize(Decimal('0.00001'))).split('.')
+    f = f.rstrip('0').ljust(4, '0'); ss, r = f[:2], f[2:]
+    return f'{int(m)}:{ss}.{r}' if int(m) else f'{int(ss)}.{r}'
+
+def ms(t):
+    m, s, x = t // 60000, (t // 1000) % 60, t % 1000
+    return f'{m}:{s:02d}.{x:03d}' if m else f'{s}.{x:03d}'
+
+# Les lecteurs produisent des lignes brutes; construire() les regroupe ensuite par patineur.
+#   ('r', événement, nom, club, âge, catégorie, [course, distance, manche, rang, temps, points, statut])
+#   ('c', événement, nom, club, [catégorie, position, points])      <- classement final
+def lire_evenement(code, texte, lignes):
+    cur, classement, cats, n0 = None, False, {}, len(lignes)
+    for row in csv.reader(io.StringIO(texte)):
+        if not row: continue
+        if row[0].startswith(';'):
+            classement = classement or row[0] == ';CLASSEMENT'; continue
+        try:
+            if row[0]:  # en-tête de course
+                titre = row[3].strip(); cur = None
+                m = re.match(r'(Mass start)\s*(\d+)m\s+(\w+)', titre, re.I)
+                if m: dist, etape, n = f'Mass start {m[2]} m', m[3], int(m[2])
+                else:
+                    m = re.match(r'(S\s+)?(\d+)\s+(\w+)', titre)
+                    if not m: continue
+                    dist, etape, n = f"{'S ' if m[1] else ''}{m[2]} m", m[3], int(m[2])
+                cur = {'c': row[0], 'd': dist, 's': 'Qualif.' if etape.startswith('Qual') else etape, 'n': n}
+            elif not classement and cur and len(row) >= 11:
+                _, _, _, nom, prenom, club, rang, tm, pts, st, age = row[:11]
+                info = st.startswith('AV-')  # « avance en finale A/B... »: information, pas une pénalité; le temps reste valide
+                masque = (st != '.' and not info) or float(tm) == 0 or (cur['s'] == 'Qualif.' and cur['n'] == 1500)
+                lignes.append(('r', code, f'{nom.strip()}, {prenom.strip()}', canon(club), age, None,
+                               [cur['c'], cur['d'], cur['s'], int(rang), None if masque else temps(tm), int(float(pts)), None if (st == '.' or info) else st]))
+            elif classement and len(row) >= 8:
+                cat = re.sub(r'\s+', ' ', row[1]).strip(); cats[cat] = cats.get(cat, 0) + 1
+                lignes.append(('c', code, f'{row[3].strip()}, {row[4].strip()}', canon(row[5]), [cat, cats[cat], int(float(row[6]))]))
+        except ValueError:
+            print(f'  ! {code}: ligne ignorée {row[:6]}', file=sys.stderr)
+    return any(l[0] == 'r' for l in lignes[n0:])
+
+def nom_club(code, connus):
+    """Code de club du système longue piste -> nom complet; à défaut, un nom connu qui commence par le texte (ex. 'Gloucester')."""
+    code = code.strip()
+    if code in CODES: return canon(CODES[code])
+    return canon(next((c for c in connus if len(code) >= 5 and norm(c).startswith(norm(code))), code))
+
+def date_lp(nom):
+    m = re.search(r'\d{4}-\d{2}-\d{2}', nom)
+    if m: return m[0]
+    m = re.search(r'(\d{1,2})_([^\W\d_]+)(?:_(\d{4}))?', nom)  # ex. '12_sept', '29_aout_2026'
+    mois = {norm(k): v for k, v in MOIS.items()}
+    if m and norm(m[2]) in mois:
+        mo = mois[norm(m[2])]; an = int(m[3] or (SAISON if mo >= 8 else SAISON + 1))
+        return f'{an}-{mo:02d}-{int(m[1]):02d}'
+
+def lire_lp(cache, hors_ligne, evenements, lignes):
+    """Événements longue piste (Coupe Québec, etc.): un JSON par distance et par sexe."""
+    connus = {l[3] for l in lignes if l[0] == 'r'}
+    liste = fetch('https://resultatsendirect.org/api/lp/getEvents', cache, hors_ligne)
+    for dossier in (json.loads(liste)['list'] if liste else []):
+        d = date_lp(dossier)
+        if not d: print(f'  ! {dossier}: date introuvable, ignoré (ajoutez-la dans date_lp)', file=sys.stderr); continue
+        q = urllib.parse.quote(dossier)
+        fichiers = fetch(f'https://resultatsendirect.org/api/lp/getEventDistances?event={q}', cache, hors_ligne)
+        if not fichiers: continue
+        nom = re.sub(r'\s+', ' ', re.sub(r'\d{4}-\d{2}-\d{2}', '', dossier).replace('_', ' ')).strip().replace('Quebec', 'Québec')
+        ev = {'code': dossier, 'nom': nom[:1].upper() + nom[1:], 'circuit': 'Longue piste', 'date': d, 'debut': d, 'fin': d,
+              'fin_plus1': (date.fromisoformat(d) + timedelta(1)).isoformat(), 'type': 'LP'}
+        n0 = len(lignes)
+        for f in json.loads(fichiers):
+            if 'Team' in f: continue  # relais: format non analysé
+            brut = fetch(f'https://resultatsendirect.org/event/{q}/{urllib.parse.quote(f)}', cache, hors_ligne)
+            if not brut: continue
+            r = json.loads(brut)
+            for c in r['tabCoureurs']:
+                g = c['stCoureurGénéral']; st = c['sAnnotation'] or None
+                lignes.append(('r', dossier, g['sNomComplet'].strip(), nom_club(g['sEquipe'], connus), f"cat. {g['sCategorie']}", g['sCategorie'],
+                               [c['sCourse'], f"{r['rDistance']} m", 'Finale', c['nPositionFinale'],
+                                None if (st or c['duFinal'] <= 0) else ms(c['duFinal']), 0, st]))
+        if len(lignes) > n0: evenements.append(ev)
+
+def saison(d):
+    """'2026-12-05' -> '2026-2027' (la saison commence le 1er août)."""
+    an = int(d[:4]); an = an if int(d[5:7]) >= 8 else an - 1
+    return f'{an}-{an + 1}'
+
+def est_gcpv(t): return bool(t) and t.lstrip().startswith(';Créé avec le logiciel GCPV')
+
+def construire(lignes):
+    """Regroupe par nom (toutes saisons confondues). Le club et l'âge sont conservés par compétition, car ils changent
+    d'une saison à l'autre. Deux clubs pour un même nom dans une même compétition = homonymes: on les sépare."""
+    clubs = collections.defaultdict(set)
+    for l in lignes: clubs[(l[1], norm(l[2]))].add(l[3])
+    ambigus = {n for (_, n), cs in clubs.items() if len(cs) > 1}
+    cle = lambda l: norm(l[2]) + ('|' + norm(l[3]) if norm(l[2]) in ambigus else '')
+    pers = {}
+    for l in lignes:
+        k = cle(l)
+        if l[0] == 'r':
+            _, code, nom, club, age, kc, race = l
+            p = pers.setdefault(k, {'n': nom, 'e': {}})
+            e = p['e'].setdefault(code, {'r': [], 'cat': None, 'cl': club, 'a': age})
+            if kc: e['k'] = kc
+            e['r'].append(race)
+        elif k in pers and l[1] in pers[k]['e']:
+            pers[k]['e'][l[1]]['cat'] = l[4]
+    return sorted(pers.values(), key=lambda p: norm(p['n']))
+
+_MOIS_ASCII = {norm(k): v for k, v in MOIS.items()}
+_MOIS_ASCII.update({'fevrier': 2, 'aout': 8, 'decembre': 12})
+_RE_DATE = re.compile(r'(\d{1,2})(?:er)?(?:\s*[-\u2013]\s*(\d{1,2})(?:er)?)?\s+(' + '|'.join(sorted(_MOIS_ASCII, key=len, reverse=True)) + r')\b')
+
+def dates(nom, code=''):
+    """(début, fin) d'une compétition, lus dans son nom (« 14-15 février 2026 », « 28 février au 2 mars »).
+    Sans année, on prend celle du code (AAMM...). Impossible à lire: premier jour du mois du code, avec un avertissement."""
+    n = norm(nom); an = re.search(r'\b(20\d\d)\b', n)
+    an = int(an[1]) if an else (2000 + int(code[:2]) if code[:2].isdigit() else None)
+    m = _RE_DATE.search(n)
+    if m and an:
+        mo = _MOIS_ASCII[m[3]]; d1 = int(m[1]); d2 = int(m[2] or m[1])
+        try: return date(an, mo, d1).isoformat(), date(an, mo, max(d1, d2)).isoformat()
+        except ValueError: pass
+    if code[:4].isdigit():
+        print(f'  ! {code}: date illisible dans « {nom.strip()} », 1er du mois du code utilisé', file=sys.stderr)
+        d = f'20{code[:2]}-{code[2:4]}-01'; return d, d
+    raise ValueError(f'date illisible: {nom}')
+
+def lire_videos(cache, hors_ligne):
+    """Flux RSS + mémoire des exécutions précédentes (dédoublonné par URL)."""
+    vus = {}
+    if os.path.exists(VIDEOS_VUS): vus = {v['u']: v for v in json.load(open(VIDEOS_VUS, encoding='utf-8'))}
+    ns = {'a': 'http://www.w3.org/2005/Atom'}
+    for url in FLUX:
+        xml = fetch(url, cache, hors_ligne)
+        if not xml: continue
+        for e in ET.fromstring(xml).findall('a:entry', ns):
+            u = e.find('a:link', ns).get('href')
+            vus[u] = {'t': e.find('a:title', ns).text, 'u': u, 'd': e.find('a:published', ns).text[:10]}
+    json.dump(sorted(vus.values(), key=lambda v: v['d']), open(VIDEOS_VUS, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    return list(vus.values())
+
+_MOIS_N = {norm(k) for k in MOIS}
+_GENERIQUES = {'circuit', 'piste', 'longue', 'courte', 'region', 'resultats'} | _MOIS_N
+def mots(s): return set(re.findall(r'[a-z0-9]+', norm(s)))
+
+def jetons(ev):
+    """Mots distinctifs d'une compétition: lieu, circuit, numéro ('#1-A' -> '1a')."""
+    j = {w for w in mots(ev['nom'] + ' ' + ev['circuit']) if len(w) > 3 and w not in _GENERIQUES and not w.isdigit()}
+    m = re.search(r'#(\d+)\s*-?\s*([A-Za-z])?(?![A-Za-z])', ev['nom'])
+    if m and m[2]: j.add((m[1] + m[2]).lower())
+    return j
+
+def present(t, mots_titre):
+    return any(w == t or (len(t) >= 6 and len(w) >= 6 and w[:6] == t[:6]) for w in mots_titre)
+
+def associer(evenements, vids):
+    """Chaque vidéo va à la compétition de même type (courte/longue piste) publiée ces jours-là dont les mots distinctifs
+    apparaissent le plus dans son titre. Ex æquo ou aucun indice: pas d'association (corriger dans videos_manuels.json)."""
+    out = collections.defaultdict(list)
+    for v in vids:
+        mt = norm(v['t']); mt_mots = mots(v['t'])
+        lp, cp = bool(re.search(r'longue piste|\blp\b', mt)), 'courte piste' in mt
+        elig = []
+        for ev in evenements:
+            if not (ev['debut'] <= v['d'] <= ev['fin_plus1']): continue
+            j = jetons(ev)
+            if ev['type'] == 'CP' and lp: continue
+            if ev['type'] == 'LP' and (cp or not (lp or (j and all(present(t, mt_mots) for t in j)))): continue
+            elig.append((sum(present(t, mt_mots) for t in j), ev))
+        if not elig: continue
+        best = max(sc for sc, _ in elig); gagnants = [ev for sc, ev in elig if sc == best]
+        if len(gagnants) == 1 and (best >= 1 or len(elig) == 1):
+            out[gagnants[0]['code']].append({'t': v['t'], 'u': v['u']})
+    return dict(out)
+
+# ---------------------------------------------------------------------------------------------------------------
+# Saisons passées: résultats lus dans les PDF publiés sur le site de Patinage de vitesse Québec
+# ---------------------------------------------------------------------------------------------------------------
+_ENT = re.compile(r'(\d+[A-Z])\s+(S\s+)?(\d+)\s*m\s+(Qualif\.|Finale)\s+(\d+)\s+(?:(\d+):\s*(\d+\.\d+)|([A-Z][A-Z0-9-]*))(?:\s+([\d,]+)\s*pts)?')
+_TETE = re.compile(r'^\s*(\d+)\s+(.+?)\s+\((\d+) ans ([FM])\)\s{2,}(.+?)\s{2,}([\d,]+)\s*$')
+_MOIS_EN = {m: i + 1 for i, m in enumerate(['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
+                                           'september', 'october', 'november', 'december'])}
+
+def temps_pdf(m, s, lp=False):
+    """('3', '02.030') -> '3:02.03'; ('0', '39.670') -> '39.67' (courte piste: centièmes; longue piste: millièmes)."""
+    ent, dec = s.split('.')
+    if not lp and len(dec) == 3 and dec.endswith('0'): dec = dec[:2]
+    return f'{int(m)}:{ent}.{dec}' if int(m) else f'{int(ent)}.{dec}'
+
+def type_pdf(texte):
+    return 'LP' if re.search(r'longue piste', texte[:600], re.I) else 'CP'
+
+def date_pdf(texte):
+    m = re.search(r'(\d{1,2})-([A-Za-z]+)-(\d{4})', texte[:800])
+    if m and m[2].lower() in _MOIS_EN:
+        return date(int(m[3]), _MOIS_EN[m[2].lower()], int(m[1])).isoformat()
+
+def lire_crystal(code, texte, lignes):
+    """PDF « RÉSULTATS DE LA COMPÉTITION » (Crystal Reports): un bloc par patineur, courses en deux colonnes."""
+    n0, groupe, saut, lp = len(lignes), '', 0, type_pdf(texte) == 'LP'
+    cur = None
+    for l in texte.replace('\x0c', '').split('\n'):
+        if not l.strip(): continue
+        if 'RÉSULTATS DE LA COMPÉTITION' in l: saut = 2; continue   # titre + « Courte piste ... date »
+        if saut: saut -= 1; continue
+        m = _TETE.match(l)
+        if m:
+            rang, nom, age, sexe, club, pts = m.groups()
+            cur = (nom.strip(), canon(club), f'{age} ans'); cur_k = [groupe, int(rang), int(pts.replace(',', ''))]
+            lignes.append(('c', code, cur[0], cur[1], cur_k)); continue
+        ents = list(_ENT.finditer(l))
+        if ents and cur:
+            for e in ents:
+                heat, s, dist, manche, rang, mi, sec, statut, pts = e.groups()
+                masque = bool(statut) or (mi == '55' and sec.startswith('55.555'))
+                lignes.append(('r', code, cur[0], cur[1], cur[2], None,
+                               [heat, f"{'S ' if s else ''}{dist} m", 'Qualif.' if manche.startswith('Q') else 'Finale', int(rang),
+                                None if masque else temps_pdf(mi, sec, lp), int(pts.replace(',', '')) if pts else 0, statut]))
+        elif not ents:  # titre de groupe: « Groupe 1 féminin »
+            groupe = re.sub(r'\s*(féminin|masculin)\s*$', lambda x: ' F' if x[1] == 'féminin' else ' M', l.strip())
+    return any(x[0] == 'r' for x in lignes[n0:])
+
+def lire_compilation(code, texte, lignes):
+    """PDF « COMPILATION EN FONCTION DES TEMPS » (longue piste): un temps par distance, sans rang par course.
+    Une distance non patinée est marquée « --- »."""
+    n0, dist, sexe = len(lignes), [], ''
+    fm = lambda x: temps_pdf(*x.split(':'), lp=False)
+    for l in texte.replace('\x0c', '').split('\n'):
+        if 'Total' in l and 'Annee' in l:
+            cols = re.split(r'\s{2,}', l.strip())
+            dist = [int(re.sub(r'[ ,]', '', c)) for c in cols[1:-1] if re.sub(r'[ ,]', '', c).isdigit()]
+            sexe = 'F' if 'Fém' in cols[0] else 'M' if 'Masc' in cols[0] else ''; continue
+        m = re.match(r'^\s*(\d+)\s+(.+?),\s*\((\d+)\)\s+([A-Z]{2,4})\s+(.*)$', l)
+        if not (m and dist): continue
+        rang, seg, age, club, reste = m.groups()
+        parts = re.split(r'\s{2,}', seg.strip())
+        if len(parts) == 2: prenom, nom = parts
+        else:  # colonne du prénom débordante: le nom est la fin du texte en majuscules
+            tok = seg.split(); k = len(tok)
+            while k > 1 and tok[k - 1].isupper(): k -= 1
+            if k == len(tok): k = len(tok) - 1
+            prenom, nom = ' '.join(tok[:k]), ' '.join(tok[k:])
+        t = re.findall(r'\d+:\d{2}\.\d{2}|---', reste)
+        if len(t) != len(dist) + 1:
+            print(f'  ! compilation: ligne ignorée ({len(t)} colonnes au lieu de {len(dist) + 1}): {l.strip()[:80]}', file=sys.stderr); continue
+        nom_c = f'{nom.strip()}, {prenom.strip()}'; club = nom_club(club, set())
+        lignes.append(('c', code, nom_c, club, [f'Compilation {sexe}'.strip(), int(rang), fm(t[-1]) if t[-1] != '---' else None]))
+        for d, x in zip(dist, t):
+            if x != '---': lignes.append(('r', code, nom_c, club, f'{age} ans', None, [None, f'{d} m', 'Finale', None, fm(x), 0, None]))
+    return any(x[0] == 'r' for x in lignes[n0:])
+
+class _Liens(html.parser.HTMLParser):
+    """Liens de fichiers de la page « 20XX-20YY - Résultats » de PVQ, avec le titre de section qui les précède."""
+    def __init__(self):
+        super().__init__(); self.sec = ''; self.liens = []; self._h = None; self._a = None; self.actif = False
+    def handle_starttag(self, tag, attrs):
+        if tag in ('h1', 'h2', 'h3', 'h4'): self._h = ''
+        elif tag == 'a' and self.actif:
+            href = dict(attrs).get('href') or ''
+            if 'publicationsports.com' in href and '/767/' in href: self._a = [href, '']
+    def handle_data(self, d):
+        if self._h is not None: self._h += d
+        if self._a is not None: self._a[1] += d
+    def handle_endtag(self, tag):
+        if tag in ('h1', 'h2', 'h3', 'h4') and self._h is not None:
+            self.sec = re.sub(r'\s+', ' ', self._h).strip(); self._h = None
+            if re.search(r'\d{4}-\d{4}.*Résultats', self.sec): self.actif = True
+        elif tag == 'a' and self._a:
+            self.liens.append({'u': self._a[0], 't': re.sub(r'\s+', ' ', self._a[1]).strip(), 'sec': self.sec}); self._a = None
+
+def telecharger_pdf(url, dossier, hors_ligne):
+    chemin = os.path.join(dossier, re.sub(r'[^\w.-]', '_', url.rstrip('/').rsplit('/', 1)[-1].split('?')[0]) + '.pdf')
+    if os.path.exists(chemin): return chemin, ''
+    if hors_ligne: return None, 'hors ligne'
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'patinage-site'}), timeout=60) as r:
+            data = r.read()
+    except Exception as e: return None, f'téléchargement impossible ({e})'
+    if not data.startswith(b'%PDF'): return None, 'pas un PDF (Excel, Word ou autre)'
+    open(chemin, 'wb').write(data); return chemin, ''
+
+def texte_pdf(chemin):
+    if not shutil.which('pdftotext'):
+        sys.exit("pdftotext est requis pour lire les PDF. macOS: brew install poppler   (ou: conda install -c conda-forge poppler)")
+    return subprocess.run(['pdftotext', '-layout', chemin, '-'], capture_output=True, text=True, timeout=120).stdout
+
+def lire_pdfs(a, evenements, lignes):
+    dossier = os.path.join(a.cache, 'pdf'); os.makedirs(dossier, exist_ok=True); rapport = []
+    for saison_txt, url in SAISONS_PDF.items():
+        page = fetch(url, a.cache, a.hors_ligne, lambda t: '<a' in t)
+        if not page: print(f'  ! {saison_txt}: page des résultats introuvable', file=sys.stderr); continue
+        p = _Liens(); p.feed(page); vus = set(); liens = []
+        for l in p.liens:
+            if l['u'] not in vus: vus.add(l['u']); liens.append(l)
+        print(f'  {saison_txt}: {len(liens)} fichiers listés sur la page de PVQ', file=sys.stderr)
+        for l in liens:
+            chemin, err = telecharger_pdf(l['u'], dossier, a.hors_ligne)
+            if not chemin: rapport.append((saison_txt, l, err, '')); continue
+            t = texte_pdf(chemin); code = 'pdf-' + os.path.basename(chemin)[:-4]; n0 = len(lignes)
+            if 'RÉSULTATS DE LA COMPÉTITION' in t: ok = lire_crystal(code, t, lignes)
+            elif 'COMPILATION EN FONCTION DES TEMPS' in t: ok = lire_compilation(code, t, lignes)
+            else: ok = False
+            if not ok:
+                del lignes[n0:]; rapport.append((saison_txt, l, 'format non reconnu', '\n'.join(t.strip().split('\n')[:8]))); continue
+            nom = re.sub(r'^Résultats?\s*-?\s*', '', l['t']).strip() or l['t']
+            try: debut, fin = (re.search(r'\d{4}-\d{2}-\d{2}', l['t'])[0],) * 2 if re.search(r'\d{4}-\d{2}-\d{2}', l['t']) else dates(l['t'])
+            except ValueError: debut = fin = date_pdf(t)
+            if not debut or saison(debut) != saison_txt:
+                debut = fin = date_pdf(t) if (not debut or saison(debut) != saison_txt) else debut
+            if not debut or saison(debut) != saison_txt:
+                del lignes[n0:]; rapport.append((saison_txt, l, 'date introuvable ou hors saison', '')); continue
+            evenements.append({'code': code, 'nom': nom, 'circuit': l['sec'], 'date': debut, 'debut': debut, 'fin': fin,
+                               'fin_plus1': (date.fromisoformat(fin) + timedelta(1)).isoformat(), 'type': type_pdf(t), 'pdf': l['u']})
+    if rapport:
+        with open('pdf_non_lus.txt', 'w', encoding='utf-8') as f:
+            for s, l, err, debut in rapport: f.write(f"{s} | {l['t']} | {l['sec']} | {l['u']}\n    -> {err}\n{debut}\n\n")
+        print(f'  ! {len(rapport)} fichiers PDF non lus: voir pdf_non_lus.txt', file=sys.stderr)
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument('--hors-ligne', action='store_true')
+    ap.add_argument('--cache', default='cache'); ap.add_argument('--modele', default='modele.html')
+    ap.add_argument('--sortie', default='index.html'); a = ap.parse_args()
+    os.makedirs(a.cache, exist_ok=True)
+    evenements, lignes, manquants = [], [], collections.defaultdict(int)
+    for nom_liste in LISTES:
+        liste = fetch(BASE + nom_liste, a.cache, a.hors_ligne, lambda t: t.lstrip().startswith('{'))
+        try: compes = json.loads(liste)['compes'] if liste else None
+        except (ValueError, KeyError): compes = None
+        if compes is None:
+            print(f'  ! {nom_liste}: liste introuvable ou invalide, ignorée', file=sys.stderr); continue
+        for c in compes:
+            if not c.get('nom') or c.get('section') == 'hide' or any(e['code'] == c['code'] for e in evenements): continue
+            texte = fetch(BASE + c['code'] + '.txt', a.cache, a.hors_ligne, est_gcpv)
+            if not texte:  # absent, ou page d'accueil renvoyée à la place du fichier
+                manquants[nom_liste] += 1; continue
+            if not lire_evenement(c['code'], texte, lignes): continue  # pas (encore) de résultats
+            debut, fin = dates(c['nom'], c['code']); sect = c.get('section', ''); nom = c['nom'].strip()
+            evenements.append({'code': c['code'], 'nom': nom, 'circuit': sect, 'date': debut, 'debut': debut, 'fin': fin,
+                               'fin_plus1': (date.fromisoformat(fin) + timedelta(1)).isoformat(),
+                               'type': 'LP' if re.search(r'longue piste|\bLP\b', sect + ' ' + nom, re.I) else 'CP'})
+    for l, n in manquants.items(): print(f'  ! {l}: {n} compétitions listées sans fichier de résultats en ligne', file=sys.stderr)
+    if not evenements: sys.exit('aucune compétition trouvée')
+    lire_lp(a.cache, a.hors_ligne, evenements, lignes)
+    lire_pdfs(a, evenements, lignes)
+    evenements.sort(key=lambda e: e['date'])
+    for e in evenements: e['saison'] = saison(e['date'])
+    patineurs = construire(lignes)
+    videos = associer(evenements, lire_videos(a.cache, a.hors_ligne))
+    if os.path.exists('videos_manuels.json'):  # {"2611cj": [{"t": "Titre", "u": "https://youtu.be/..."}]}
+        videos.update(json.load(open('videos_manuels.json', encoding='utf-8')))
+    for e in evenements: e.pop('fin_plus1'); e.pop('debut'); e.pop('fin')
+    data = {'saisons': sorted({e['saison'] for e in evenements}, reverse=True), 'events': evenements, 'videos': videos, 'skaters': patineurs}
+    modele = open(a.modele, encoding='utf-8').read()
+    donnees = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    html, n = re.subn(r'/\*DATA\*/.*?/\*FIN\*/', lambda _: donnees, modele, count=1, flags=re.S)
+    if not n: sys.exit('Marqueurs /*DATA*/.../*FIN*/ introuvables dans ' + a.modele)
+    open(a.sortie, 'w', encoding='utf-8').write(html)
+    print(f"{len(evenements)} compétitions, {len(patineurs)} patineurs, {len(videos)} compétitions avec vidéo -> {a.sortie}")
+
+if __name__ == '__main__': main()

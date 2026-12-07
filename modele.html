@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Résultats des patineurs 2026-2027</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2f6f8;--card:#fff;--ink:#0f2230;--mut:#5a6b78;--line:#d3dde4;--ice:#1c6aa8;--gold:#b8860b;--chip:#e4eef5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1a24;--card:#152a39;--ink:#e8f0f5;--mut:#9fb2c0;--line:#27414f;--ice:#6db6ef;--gold:#e0b84a;--chip:#1d3a4d}}
+:root[data-theme="dark"]{--bg:#0d1a24;--card:#152a39;--ink:#e8f0f5;--mut:#9fb2c0;--line:#27414f;--ice:#6db6ef;--gold:#e0b84a;--chip:#1d3a4d}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif}
+main{max-width:820px;margin:0 auto;padding:20px 16px 48px}
+h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;margin:0;line-height:1.05}
+h1{font-size:2.1rem}.sub{color:var(--mut);margin:.3rem 0 1rem}
+input{width:100%;padding:12px 14px;font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:8px}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--ice);outline-offset:2px}
+select:focus-visible{outline:3px solid var(--ice);outline-offset:2px}select{padding:12px 14px;font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:8px;width:100%}
+.row{display:grid;grid-template-columns:1fr 1.6fr;gap:10px}.row .q{grid-column:1/-1}@media(max-width:520px){.row{grid-template-columns:1fr}}
+label{display:block;font-size:.88rem;color:var(--mut);margin:0 0 4px}
+.tabs{display:flex;gap:8px;margin:14px 0 0}.tabs button{font:inherit;font-weight:600;padding:8px 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}.tabs button[aria-pressed=true]{background:var(--ice);border-color:var(--ice);color:#fff}
+.vids{margin-left:auto;display:flex;flex-direction:column;gap:2px;align-items:flex-end}
+#list{display:flex;flex-direction:column;margin-top:8px;max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+#list button{all:unset;cursor:pointer;padding:9px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
+#list button:hover{background:var(--chip)}#list span{color:var(--mut);font-size:.9rem}
+#sk{margin-top:28px}#sk h2{font-size:2.4rem}
+.pbs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+.pb{background:var(--chip);border-radius:8px;padding:8px 12px}.pb b{font-family:"Barlow Condensed",sans-serif;font-size:1.35rem;display:block}.pb small{color:var(--mut)}
+.ev{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-top:14px;overflow:hidden}
+.evh{display:flex;gap:14px;padding:14px 16px;align-items:flex-start;border-bottom:1px solid var(--line)}
+.date{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:1.15rem;min-width:64px;color:var(--ice);line-height:1.1}
+.evh h3{margin:0;font-size:1.05rem}.evh p{margin:2px 0 0;color:var(--mut);font-size:.92rem}
+.vid{white-space:nowrap;font-weight:600;color:var(--ice)}.novid{margin-left:auto;color:var(--mut);font-size:.85rem;white-space:nowrap}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:8px 16px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}th{color:var(--mut);font-weight:600;font-size:.88rem}
+.r1{color:var(--gold);font-weight:700}.st{color:var(--mut)}
+@media(max-width:520px){.evh{flex-wrap:wrap}.vids,.novid{margin-left:78px;align-items:flex-start}}
+</style></head><body><main>
+<h1>Résultats des patineurs</h1>
+<p class="sub"><span id="nev"></span></p>
+<div class="row"><div><label for="saison">Saison</label><select id="saison"></select></div><div><label for="club">Club</label><select id="club"></select></div>
+<div class="q"><label for="q">Patineur</label><input id="q" type="search" placeholder="Nom (ex. St-Hilaire)" autocomplete="off"></div></div>
+<div id="list" role="listbox" aria-label="Patineurs"></div>
+<section id="sk" aria-live="polite"></section>
+</main>
+<script>
+const DATA=/*DATA*/{"saisons":[],"events":[],"videos":{},"skaters":[]}/*FIN*/;
+const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const EV=Object.fromEntries(DATA.events.map(e=>[e.code,e]));
+const mois=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
+const fd=d=>{const[y,m,j]=d.split("-");return `${+j} ${mois[m-1]} ${y}`};
+const secs=t=>t.split(":").reduce((a,b)=>a*60+parseFloat(b),0);
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const TYPES={CP:"Courte piste",LP:"Longue piste"};
+let cur=null,type="CP";
+const sv=s=>Object.keys(s.e).filter(c=>EV[c].saison===saison);
+const nowSeason=(()=>{const d=new Date(),y=d.getFullYear()-(d.getMonth()<7?1:0);return y+"-"+(y+1)})();
+let saison=DATA.saisons.includes(nowSeason)?nowSeason:(DATA.saisons[0]||"");
+const clubsOf=s=>[...new Set(sv(s).map(c=>s.e[c].cl))];
+function fillSeasons(){$("saison").innerHTML=DATA.saisons.map(x=>`<option${x===saison?" selected":""}>${x}</option>`).join("")}
+function fillClubs(){
+  const prev=$("club").value,cs=[...new Set(DATA.skaters.flatMap(clubsOf))].sort((a,b)=>a.localeCompare(b,"fr"));
+  const def=cs.includes(prev)?prev:(cs.find(c=>norm(c)==="ville de quebec")||"");
+  $("club").innerHTML='<option value="">Tous les clubs</option>'+cs.map(c=>`<option${c===def?" selected":""}>${esc(c)}</option>`).join("");
+}
+const lastEv=s=>{const c=sv(s).sort((a,b)=>EV[a].date.localeCompare(EV[b].date));return s.e[c[c.length-1]]};
+function renderList(){
+  const q=norm($("q").value.trim()),cl=$("club").value;
+  const res=DATA.skaters.map((s,i)=>[s,i]).filter(([s])=>sv(s).length&&(!cl||clubsOf(s).includes(cl))&&(!q||norm(s.n).includes(q)));
+  $("nev").textContent=`${DATA.events.filter(e=>e.saison===saison).length} compétitions en ${saison}`;
+  $("list").innerHTML=res.length?res.slice(0,80).map(([s,i])=>`<button data-i="${i}" role="option">${esc(s.n)}<span>${esc(lastEv(s).a)}${cl?"":" · "+esc(lastEv(s).cl)}</span></button>`).join("")+(res.length>80?`<div style="padding:10px 14px;color:var(--mut)">${res.length-80} autres: précisez la recherche.</div>`:""):'<div style="padding:12px 14px;color:var(--mut)">Aucun patineur trouvé pour cette saison. Changez de club ou de saison, ou vérifiez l’orthographe.</div>';
+}
+function show(i,t){
+  cur=i;const s=DATA.skaters[i];
+  const codes=ty=>sv(s).filter(c=>EV[c].type===ty).sort((a,b)=>EV[a].date.localeCompare(EV[b].date));
+  const avail=["CP","LP"].filter(ty=>codes(ty).length);
+  type=t&&avail.includes(t)?t:(avail.includes(type)?type:avail[0]);
+  const cs=codes(type),best={};
+  cs.forEach(c=>s.e[c].r.forEach(r=>{if(r[2]!=="Finale"||!r[4]||r[1].startsWith("Mass"))return;const x=secs(r[4]);if(!best[r[1]]||x<best[r[1]].t)best[r[1]]={t:x,v:r[4],c}}));
+  const key=d=>[parseInt(d.replace(/\D/g,"")),d.startsWith("S")?1:0];
+  const pbs=Object.keys(best).sort((a,b)=>key(a)[0]-key(b)[0]||key(a)[1]-key(b)[1]).map(d=>`<div class="pb"><b>${best[d].v}</b><small>${esc(d)} · ${fd(EV[best[d].c].date)}</small></div>`).join("");
+  const cards=cs.map(c=>{
+    const e=EV[c],d=s.e[c],v=DATA.videos[c]||[];
+    const cat=d.cat?`${esc(d.cat[0])} : ${d.cat[1]}<sup>e</sup> au classement (${d.cat[2].toLocaleString("fr-CA")} pts)`:(d.k?`Catégorie ${esc(d.k)}`:"");
+    const rows=d.r.map(r=>`<tr><td>${esc(r[1])}</td><td>${r[2]}</td><td class="${r[3]==1&&!r[6]?"r1":""}">${r[6]?'<span class="st">'+esc(r[6])+"</span>":r[3]}</td><td>${r[4]||'<span class="st">—</span>'}</td><td>${r[5]?r[5].toLocaleString("fr-CA"):""}</td></tr>`).join("");
+    const vl=v.length?`<div class="vids">${v.map((x,k)=>`<a class="vid" href="${esc(x.u)}" target="_blank" rel="noopener" title="${esc(x.t)}">Voir la vidéo${v.length>1?" "+(k+1):""}</a>`).join("")}</div>`:'<span class="novid">Aucune vidéo</span>';
+    return `<article class="ev"><div class="evh"><div class="date">${fd(e.date)}</div><div><h3>${esc(e.nom)}</h3><p>${esc(e.circuit)}${cat?" · "+cat:""}</p></div>${vl}</div><div class="scroll"><table><thead><tr><th>Course</th><th>Manche</th><th>Rang</th><th>Temps</th><th>Points</th></tr></thead><tbody>${rows}</tbody></table></div></article>`}).join("");
+  const tabs=avail.length>1?`<div class="tabs" role="group" aria-label="Type de piste">${avail.map(ty=>`<button data-t="${ty}" aria-pressed="${ty===type}">${TYPES[ty]} (${codes(ty).length})</button>`).join("")}</div>`:"";
+  $("sk").innerHTML=`<h2>${esc(s.n)}</h2><p class="sub">${esc(clubsOf(s).join(" / "))} · ${esc(lastEv(s).a)} · ${saison} · ${TYPES[type].toLowerCase()}, ${cs.length} compétition${cs.length>1?"s":""}</p>${tabs}${pbs?`<div class="pbs">${pbs}</div>`:""}${cards}`;
+}
+$("q").addEventListener("input",renderList);$("club").addEventListener("change",()=>{renderList();$("sk").innerHTML=""});
+$("saison").addEventListener("change",e=>{saison=e.target.value;fillClubs();renderList();$("sk").innerHTML=""});
+$("list").addEventListener("click",e=>{const b=e.target.closest("button");if(b){show(+b.dataset.i);$("sk").scrollIntoView({behavior:"smooth"})}});
+$("sk").addEventListener("click",e=>{const b=e.target.closest("button[data-t]");if(b)show(cur,b.dataset.t)});
+if(!DATA.skaters.length)$("sk").innerHTML='<p class="sub">Aucune donnée. Ouvrez <b>index.html</b>, généré par <code>python3 collecte.py</code>, et non ce gabarit.</p>';
+fillSeasons();fillClubs();renderList();
+</script></body></html>
