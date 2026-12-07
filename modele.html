@@ -30,7 +30,7 @@ label{display:block;font-size:.88rem;color:var(--mut);margin:0 0 4px}
 .evh{display:flex;gap:14px;padding:14px 16px;align-items:flex-start;border-bottom:1px solid var(--line)}
 .date{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:1.15rem;min-width:64px;color:var(--ice);line-height:1.1}
 .evh h3{margin:0;font-size:1.05rem}.evh p{margin:2px 0 0;color:var(--mut);font-size:.92rem}
-.vid{white-space:nowrap;font-weight:600;color:var(--ice)}.novid{margin-left:auto;color:var(--mut);font-size:.85rem;white-space:nowrap}
+.vid{white-space:nowrap;font-weight:600;color:var(--ice)}.play{color:var(--ice);text-decoration:none;margin-right:8px;font-size:.85em}.play:hover{text-decoration:underline}.novid{margin-left:auto;color:var(--mut);font-size:.85rem;white-space:nowrap}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:8px 16px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}th{color:var(--mut);font-weight:600;font-size:.88rem}
 .r1{color:var(--gold);font-weight:700}.st{color:var(--mut)}
@@ -44,11 +44,14 @@ th,td{padding:8px 16px;text-align:left;white-space:nowrap;border-bottom:1px soli
 <section id="sk" aria-live="polite"></section>
 </main>
 <script>
-const DATA=/*DATA*/{"saisons":[],"events":[],"videos":{},"skaters":[]}/*FIN*/;
+const DATA=/*DATA*/{"saisons":[],"events":[],"videos":{},"chronos":{},"skaters":[]}/*FIN*/;
 const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const EV=Object.fromEntries(DATA.events.map(e=>[e.code,e]));
 const mois=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
 const fd=d=>{const[y,m,j]=d.split("-");return `${+j} ${mois[m-1]} ${y}`};
+// Lien vers l'endroit exact de la course dans la vidéo (chronos.json, produit par chronos.py); null s'il n'y en a pas
+const ytId=u=>(u.match(/[?&]v=([\w-]{11})/)||[])[1];
+const lienCourse=(ev,code)=>{for(const x of DATA.videos[ev]||[]){const t=((DATA.chronos||{})[ytId(x.u)]||{})[code];if(t!=null)return x.u+(x.u.includes("?")?"&":"?")+"t="+t+"s"}return null};
 const secs=t=>t.split(":").reduce((a,b)=>a*60+parseFloat(b),0);
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const TYPES={CP:"Courte piste",LP:"Longue piste"};
@@ -86,7 +89,7 @@ function show(i,t){
   const cards=cs.map(c=>{
     const e=EV[c],d=s.e[c],v=DATA.videos[c]||[];
     const cat=d.cat?`${esc(d.cat[0])} : ${d.cat[1]}<sup>e</sup> au classement (${d.cat[2].toLocaleString("fr-CA")} pts)`:(d.k?`Catégorie ${esc(d.k)}`:"");
-    const rows=d.r.map(r=>`<tr><td>${esc(r[1])}</td><td>${r[2]}</td><td class="${r[3]==1&&!r[6]?"r1":""}">${r[6]?'<span class="st">'+esc(r[6])+"</span>":r[3]}</td><td>${r[4]||'<span class="st">—</span>'}</td><td>${r[5]?r[5].toLocaleString("fr-CA"):""}</td></tr>`).join("");
+    const rows=d.r.map(r=>{const l=lienCourse(c,r[0]);return `<tr><td>${l?`<a class="play" href="${esc(l)}" target="_blank" rel="noopener" title="Voir cette course dans la vidéo" aria-label="Voir la course ${esc(r[0])} dans la vidéo">▶</a>`:""}${esc(r[1])}</td><td>${r[2]}</td><td class="${r[3]==1&&!r[6]?"r1":""}">${r[6]?'<span class="st">'+esc(r[6])+"</span>":r[3]}</td><td>${r[4]||'<span class="st">—</span>'}</td><td>${r[5]?r[5].toLocaleString("fr-CA"):""}</td></tr>`}).join("");
     const vl=v.length?`<div class="vids">${v.map((x,k)=>`<a class="vid" href="${esc(x.u)}" target="_blank" rel="noopener" title="${esc(x.t)}">Voir la vidéo${v.length>1?" "+(k+1):""}</a>`).join("")}</div>`:'<span class="novid">Aucune vidéo</span>';
     return `<article class="ev"><div class="evh"><div class="date">${fd(e.date)}</div><div><h3>${esc(e.nom)}</h3><p>${esc(e.circuit)}${cat?" · "+cat:""}</p></div>${vl}</div><div class="scroll"><table><thead><tr><th>Course</th><th>Manche</th><th>Rang</th><th>Temps</th><th>Points</th></tr></thead><tbody>${rows}</tbody></table></div></article>`}).join("");
   const tabs=avail.length>1?`<div class="tabs" role="group" aria-label="Type de piste">${avail.map(ty=>`<button data-t="${ty}" aria-pressed="${ty===type}">${TYPES[ty]} (${codes(ty).length})</button>`).join("")}</div>`:"";

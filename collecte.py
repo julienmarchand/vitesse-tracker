@@ -464,7 +464,8 @@ def main():
         videos.update(json.load(open('videos_manuels.json', encoding='utf-8')))
     for e in evenements: e.pop('fin_plus1'); e.pop('debut'); e.pop('fin')
     officiels = sorted({canon(CODES[c]) for c in OFFICIELS} | {canon(c) for c in CENTRES}, key=norm)
-    data = {'saisons': sorted({e['saison'] for e in evenements}, reverse=True), 'events': evenements, 'videos': videos, 'skaters': patineurs,
+    chronos = json.load(open('chronos.json', encoding='utf-8')) if os.path.exists('chronos.json') else {}  # {id_video: {code_course: seconde}}, voir chronos.py
+    data = {'saisons': sorted({e['saison'] for e in evenements}, reverse=True), 'events': evenements, 'videos': videos, 'chronos': chronos, 'skaters': patineurs,
             'clubs': officiels}
     modele = open(a.modele, encoding='utf-8').read()
     donnees = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
