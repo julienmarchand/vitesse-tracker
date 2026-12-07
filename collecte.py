@@ -5,7 +5,7 @@ Usage:  python3 collecte.py                 (télécharge tout, écrit index.htm
         python3 collecte.py --hors-ligne    (n'utilise que le dossier cache/)
 Aucune dépendance: bibliothèque standard de Python 3.9+.
 """
-import argparse, collections, csv, html.parser, io, json, os, re, shutil, subprocess, sys, unicodedata, urllib.parse, urllib.request, xml.etree.ElementTree as ET
+import time, argparse, collections, csv, html.parser, io, json, os, re, shutil, subprocess, sys, unicodedata, urllib.parse, urllib.request, xml.etree.ElementTree as ET
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -244,8 +244,14 @@ def associer(evenements, vids):
 # ---------------------------------------------------------------------------------------------------------------
 # Saisons passées: résultats lus dans les PDF publiés sur le site de Patinage de vitesse Québec
 # ---------------------------------------------------------------------------------------------------------------
-_ENT = re.compile(r'(\d+[A-Z])\s+(S\s+)?(\d+)\s*m\s+(Qualif\.|Finale)\s+(\d+)\s+(?:(\d+):\s*(\d+\.\d+)|([A-Z][A-Z0-9-]*))(?:\s+([\d,]+)\s*pts)?')
-_TETE = re.compile(r'^\s*(\d+)\s+(.+?)\s+\((\d+) ans ([FM])\)\s{2,}(.+?)\s{2,}([\d,]+)\s*$')
+_ENT = re.compile(r'(\d+[A-Z])\s+(S\s+)?(\d+)\s*m(?:\s+m)?\s+(Qualif\.|Finale)\s+(\d+)\s+(?:(\d+):\s*(\d+\.\d+)|([A-Z][A-Z0-9-]*))(?:\s+([\d,]+)\s*pts)?')
+_TETE = re.compile(r'^\s*(\d+)\s+(.+?)(?:\s+\(([^()]+)\))?\s{2,}(.+?)\s{2,}([\d,]+)\s*$')
+
+def age_pdf(cat):
+    """'12 ans Mixte' -> '12 ans'; '11-15 ans Mixte' -> '11-15 ans'; 'Sénior Mixte' -> 'Sénior'; None -> ''."""
+    if not cat: return ''
+    m = re.match(r'(\d+(?:-\d+)?)\s*ans', cat)
+    return f'{m[1]} ans' if m else re.sub(r'\s+(Mixte|[FM])$', '', cat.strip())
 _MOIS_EN = {m: i + 1 for i, m in enumerate(['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
                                            'september', 'october', 'november', 'december'])}
 
@@ -273,8 +279,8 @@ def lire_crystal(code, texte, lignes):
         if saut: saut -= 1; continue
         m = _TETE.match(l)
         if m:
-            rang, nom, age, sexe, club, pts = m.groups()
-            cur = (nom.strip(), canon(club), f'{age} ans'); cur_k = [groupe, int(rang), int(pts.replace(',', ''))]
+            rang, nom, cat, club, pts = m.groups()
+            cur = (nom.strip(), canon(club), age_pdf(cat)); cur_k = [groupe, int(rang), int(pts.replace(',', ''))]
             lignes.append(('c', code, cur[0], cur[1], cur_k)); continue
         ents = list(_ENT.finditer(l))
         if ents and cur:
@@ -298,9 +304,9 @@ def lire_compilation(code, texte, lignes):
             cols = re.split(r'\s{2,}', l.strip())
             dist = [int(re.sub(r'[ ,]', '', c)) for c in cols[1:-1] if re.sub(r'[ ,]', '', c).isdigit()]
             sexe = 'F' if 'Fém' in cols[0] else 'M' if 'Masc' in cols[0] else ''; continue
-        m = re.match(r'^\s*(\d+)\s+(.+?),\s*\((\d+)\)\s+([A-Z]{2,4})\s+(.*)$', l)
+        m = re.match(r'^\s*(\d+)\s+(.+?),\s*\((\d+)\s*\.?\s*([FM])?\)\s+([A-Z]{2,4})\s+(.*)$', l)
         if not (m and dist): continue
-        rang, seg, age, club, reste = m.groups()
+        rang, seg, age, sx, club, reste = m.groups()
         parts = re.split(r'\s{2,}', seg.strip())
         if len(parts) == 2: prenom, nom = parts
         else:  # colonne du prénom débordante: le nom est la fin du texte en majuscules
@@ -312,7 +318,7 @@ def lire_compilation(code, texte, lignes):
         if len(t) != len(dist) + 1:
             print(f'  ! compilation: ligne ignorée ({len(t)} colonnes au lieu de {len(dist) + 1}): {l.strip()[:80]}', file=sys.stderr); continue
         nom_c = f'{nom.strip()}, {prenom.strip()}'; club = nom_club(club, set())
-        lignes.append(('c', code, nom_c, club, [f'Compilation {sexe}'.strip(), int(rang), fm(t[-1]) if t[-1] != '---' else None]))
+        lignes.append(('c', code, nom_c, club, [f'Compilation {sx or sexe}'.strip(), int(rang), fm(t[-1]) if t[-1] != '---' else None]))
         for d, x in zip(dist, t):
             if x != '---': lignes.append(('r', code, nom_c, club, f'{age} ans', None, [None, f'{d} m', 'Finale', None, fm(x), 0, None]))
     return any(x[0] == 'r' for x in lignes[n0:])
@@ -340,10 +346,13 @@ def telecharger_pdf(url, dossier, hors_ligne):
     chemin = os.path.join(dossier, re.sub(r'[^\w.-]', '_', url.rstrip('/').rsplit('/', 1)[-1].split('?')[0]) + '.pdf')
     if os.path.exists(chemin): return chemin, ''
     if hors_ligne: return None, 'hors ligne'
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'patinage-site'}), timeout=60) as r:
-            data = r.read()
-    except Exception as e: return None, f'téléchargement impossible ({e})'
+    data, e = None, None
+    for essai in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15', 'Accept': 'application/pdf,*/*'}), timeout=60) as r:
+                data = r.read(); break
+        except Exception as ex: e = ex; time.sleep(2 * (essai + 1))
+    if data is None: return None, f'téléchargement impossible ({e})'
     if not data.startswith(b'%PDF'): return None, 'pas un PDF (Excel, Word ou autre)'
     open(chemin, 'wb').write(data); return chemin, ''
 
@@ -353,7 +362,7 @@ def texte_pdf(chemin):
     return subprocess.run(['pdftotext', '-layout', chemin, '-'], capture_output=True, text=True, timeout=120).stdout
 
 def lire_pdfs(a, evenements, lignes):
-    dossier = os.path.join(a.cache, 'pdf'); os.makedirs(dossier, exist_ok=True); rapport = []
+    dossier = os.path.join(a.cache, 'pdf'); os.makedirs(dossier, exist_ok=True); rapport = []; exemples = {}
     for saison_txt, url in SAISONS_PDF.items():
         page = fetch(url, a.cache, a.hors_ligne, lambda t: '<a' in t)
         if not page: print(f'  ! {saison_txt}: page des résultats introuvable', file=sys.stderr); continue
@@ -362,6 +371,8 @@ def lire_pdfs(a, evenements, lignes):
             if l['u'] not in vus: vus.add(l['u']); liens.append(l)
         print(f'  {saison_txt}: {len(liens)} fichiers listés sur la page de PVQ', file=sys.stderr)
         for l in liens:
+            if re.match(r'(Classement|Résultats? du classement)', l['t']) and not re.search(r'\d{4}-\d{2}-\d{2}', l['t']):
+                continue  # classement cumulatif de fin de saison, pas une compétition
             chemin, err = telecharger_pdf(l['u'], dossier, a.hors_ligne)
             if not chemin: rapport.append((saison_txt, l, err, '')); continue
             t = texte_pdf(chemin); code = 'pdf-' + os.path.basename(chemin)[:-4]; n0 = len(lignes)
@@ -369,7 +380,10 @@ def lire_pdfs(a, evenements, lignes):
             elif 'COMPILATION EN FONCTION DES TEMPS' in t: ok = lire_compilation(code, t, lignes)
             else: ok = False
             if not ok:
-                del lignes[n0:]; rapport.append((saison_txt, l, 'format non reconnu', '\n'.join(t.strip().split('\n')[:8]))); continue
+                del lignes[n0:]; rapport.append((saison_txt, l, 'format non reconnu', '\n'.join(t.strip().split('\n')[:8])))
+                sig = re.sub(r'\W+', ' ', ' '.join(t.split()[:3])) + ('|Pos' if 'Pos' in t[:600] else '')
+                if sig not in exemples: exemples[sig] = (l['t'], '\n'.join(t.split('\n')[:90]))
+                continue
             nom = re.sub(r'^Résultats?\s*-?\s*', '', l['t']).strip() or l['t']
             try: debut, fin = (re.search(r'\d{4}-\d{2}-\d{2}', l['t'])[0],) * 2 if re.search(r'\d{4}-\d{2}-\d{2}', l['t']) else dates(l['t'])
             except ValueError: debut = fin = date_pdf(t)
@@ -383,6 +397,9 @@ def lire_pdfs(a, evenements, lignes):
         with open('pdf_non_lus.txt', 'w', encoding='utf-8') as f:
             for s, l, err, debut in rapport: f.write(f"{s} | {l['t']} | {l['sec']} | {l['u']}\n    -> {err}\n{debut}\n\n")
         print(f'  ! {len(rapport)} fichiers PDF non lus: voir pdf_non_lus.txt', file=sys.stderr)
+    if exemples:
+        with open('pdf_exemples.txt', 'w', encoding='utf-8') as f:  # un exemple complet (90 lignes) par type de format inconnu
+            for sig, (titre, extrait) in exemples.items(): f.write(f'===== {titre}\n{extrait}\n\n')
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--hors-ligne', action='store_true')
