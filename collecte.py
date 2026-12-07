@@ -39,7 +39,8 @@ CODES = {'AMQ': 'Amqui', 'BRM': 'Brampton', 'CGY': 'Calgary', 'CTG': 'Châteaugu
 # Variantes d'un même club (comparées sans accents ni ponctuation) -> nom retenu
 ALIAS_CLUBS = {'CPVVQ': 'Ville de Québec', 'VQC': 'Ville de Québec', 'Ste-Julie': 'Sainte-Julie', 'Chateauguay': 'Châteauguay',
                'Région Lanaudière': 'Lanaudière', 'Montréal Ahuntsic': 'Montréal-Ahuntsic', 'Montréal Centre-Sud': 'Montréal-Centre-Sud',
-               'Mitis': 'La Mitis', 'Saint-Hyacinthe': 'St-Hyacinthe', 'Saint-Félicien': 'St-Félicien', 'Montréal Nord': 'Montréal-Nord',
+               'Mitis': 'La Mitis', 'Laval St-Francois': 'Laval St-François', 'Laval-Ouest': 'Ouest de Laval', 'Laval Ouest': 'Ouest de Laval',
+               'Mirabel St-Jérôme': 'Mirabel-St-Jérôme', 'Saint-Gabriel de Brandon': 'St-Gabriel-de-Brandon', 'Pointe aux Trembles': 'Pointe-aux-Trembles', 'Saint-Hyacinthe': 'St-Hyacinthe', 'Saint-Félicien': 'St-Félicien', 'Montréal Nord': 'Montréal-Nord',
                'Montréal Mercier-Hochelaga-Maisonneuve': 'Mercier-Hochelaga-Maisonneuve', 'Saint-Gabriel-de-Brandon': 'St-Gabriel-de-Brandon', 'New Brunswick': 'Nouveau-Brunswick', "Pays d'en haut": "Pays d'en Haut", 'MSJ': 'Mirabel-St-Jérôme'}
 MOIS = {'janvier': 1, 'février': 2, 'mars': 3, 'avril': 4, 'mai': 5, 'juin': 6, 'juillet': 7, 'août': 8,
         'sept': 9, 'septembre': 9, 'oct': 10, 'octobre': 10, 'nov': 11, 'novembre': 11, 'décembre': 12}
@@ -51,8 +52,15 @@ def norm(s):
 def cle_club(c): return re.sub(r'[^a-z0-9]', '', norm(c))
 _ALIAS = {cle_club(k): v for k, v in ALIAS_CLUBS.items()}
 def canon(club):
-    club = club.strip()
+    club = re.split(r'\s{2,}', club.strip())[0].strip()   # « Lévis        55. » -> « Lévis » (reste de la colonne suivante)
+    if club in CODES: club = CODES[club]                    # codes officiels (FAR, SHY, TLA...)
     return _ALIAS.get(cle_club(club), club)
+
+# Clubs officiels de PVQ (patinagedevitessequebec.ca/fr/page/clubs/clubs.html): le sélecteur les présente en premier
+OFFICIELS = ['MNO', 'POR', 'VQC', 'DRU', 'VIC', 'LEV', 'BCO', 'AMQ', 'GAS', 'LMI', 'MAT', 'RIM', 'RDL', 'SHE', 'LAS', 'WIS', 'RLA',
+             'SGB', 'MSJ', 'PDH', 'ROS', 'LAV', 'LCE', 'LSF', 'ODL', 'TRI', 'MPM', 'MAH', 'MCS', 'MGA', 'MHM', 'MSM', 'PAT', 'GAT',
+             'FAR', 'SHY', 'LON', 'SJU', 'ALM', 'CHI', 'DOL', 'JON', 'LBA', 'ROB', 'SFE', 'CTG', 'TLA', 'VRL', 'RVG', 'GEGB']
+CENTRES = ['Centre national courte piste', 'CRCE']   # centres d'entraînement sans code
 
 def fetch(url, cache, hors_ligne, valide=None):
     """Texte de l'URL (copié dans cache/), ou None si indisponible. Une réponse refusée par `valide` (ex. la page d'accueil
@@ -443,7 +451,9 @@ def main():
     if os.path.exists('videos_manuels.json'):  # {"2611cj": [{"t": "Titre", "u": "https://youtu.be/..."}]}
         videos.update(json.load(open('videos_manuels.json', encoding='utf-8')))
     for e in evenements: e.pop('fin_plus1'); e.pop('debut'); e.pop('fin')
-    data = {'saisons': sorted({e['saison'] for e in evenements}, reverse=True), 'events': evenements, 'videos': videos, 'skaters': patineurs}
+    officiels = sorted({canon(CODES[c]) for c in OFFICIELS} | {canon(c) for c in CENTRES}, key=norm)
+    data = {'saisons': sorted({e['saison'] for e in evenements}, reverse=True), 'events': evenements, 'videos': videos, 'skaters': patineurs,
+            'clubs': officiels}
     modele = open(a.modele, encoding='utf-8').read()
     donnees = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     html, n = re.subn(r'/\*DATA\*/.*?/\*FIN\*/', lambda _: donnees, modele, count=1, flags=re.S)

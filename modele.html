@@ -59,9 +59,13 @@ let saison=DATA.saisons.includes(nowSeason)?nowSeason:(DATA.saisons[0]||"");
 const clubsOf=s=>[...new Set(sv(s).map(c=>s.e[c].cl))];
 function fillSeasons(){$("saison").innerHTML=DATA.saisons.map(x=>`<option${x===saison?" selected":""}>${x}</option>`).join("")}
 function fillClubs(){
-  const prev=$("club").value,cs=[...new Set(DATA.skaters.flatMap(clubsOf))].sort((a,b)=>a.localeCompare(b,"fr"));
-  const def=cs.includes(prev)?prev:(cs.find(c=>norm(c)==="ville de quebec")||"");
-  $("club").innerHTML='<option value="">Tous les clubs</option>'+cs.map(c=>`<option${c===def?" selected":""}>${esc(c)}</option>`).join("");
+  const prev=$("club").value,tous=new Set(DATA.skaters.flatMap(clubsOf)),of=new Set((DATA.clubs||[]).map(norm));
+  const tri=a=>[...a].sort((x,y)=>x.localeCompare(y,"fr")),
+        off=tri([...tous].filter(c=>of.has(norm(c)))),autres=tri([...tous].filter(c=>!of.has(norm(c))));
+  const def=tous.has(prev)?prev:(off.find(c=>norm(c)==="ville de quebec")||"");
+  const opt=c=>`<option${c===def?" selected":""}>${esc(c)}</option>`;
+  $("club").innerHTML='<option value="">Tous les clubs</option>'+(off.length?`<optgroup label="Clubs de PVQ">${off.map(opt).join("")}</optgroup>`:"")
+    +(autres.length?`<optgroup label="Autres (régions, provinces, pays)">${autres.map(opt).join("")}</optgroup>`:"");
 }
 const lastEv=s=>{const c=sv(s).sort((a,b)=>EV[a].date.localeCompare(EV[b].date));return s.e[c[c.length-1]]};
 function renderList(){
