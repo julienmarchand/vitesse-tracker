@@ -27,11 +27,20 @@ CODES = {'AMQ': 'Amqui', 'BRM': 'Brampton', 'CGY': 'Calgary', 'CTG': 'Châteaugu
          'MAH': 'Montréal-Ahuntsic', 'MCS': 'Montréal Centre-Sud', 'MGA': 'Montréal-Gadbois', 'MIL': 'Milton',
          'OTP': 'Ottawa Pacers', 'OTT': 'Ottawa Pacers', 'RDL': 'Rivière-du-Loup', 'RIM': 'Rimouski', 'RLA': 'Région Lanaudière',
          'SHE': 'Sherbrooke', 'SJU': 'Sainte-Julie', 'SPE': 'Speedy kids oval program society', 'TRI': 'Trois-Rivières',
-         'VQC': 'Ville de Québec'}
+         'VQC': 'Ville de Québec',
+         # Liste officielle des clubs de PVQ (patinagedevitessequebec.ca/fr/page/clubs/clubs.html)
+         'MNO': 'Montréal-Nord', 'POR': 'Portneuf', 'DRM': 'Drummondville', 'VIC': 'Victoriaville', 'BCO': 'Baie-Comeau',
+         'GAS': 'Gaspé', 'MAT': 'Matane', 'LAS': 'LaSalle', 'WIS': 'West Island', 'SGB': 'St-Gabriel-de-Brandon',
+         'MSJ': 'Mirabel-St-Jérôme', 'PDH': "Pays d'en Haut", 'ROS': 'Rosemère', 'LCE': 'Laval Centre', 'LSF': 'Laval St-François',
+         'ODL': 'Ouest de Laval', 'MPM': 'Maîtres patineurs de Montréal', 'MHM': 'Mercier-Hochelaga-Maisonneuve',
+         'MSM': 'Montréal-St-Michel', 'PAT': 'Pointe-aux-Trembles', 'FAR': 'Farnham', 'SHY': 'St-Hyacinthe', 'ALM': 'Alma',
+         'CHI': 'Chicoutimi', 'DOL': 'Dolbeau', 'JON': 'Jonquière', 'LBA': 'La Baie', 'ROB': 'Roberval', 'SFE': 'St-Félicien',
+         'TLA': 'Trois-Lacs', 'VRL': 'VRL Le Club', 'RVG': 'Roller Vitesse Gatineau', 'GEGB': 'CEGB'}
 # Variantes d'un même club (comparées sans accents ni ponctuation) -> nom retenu
 ALIAS_CLUBS = {'CPVVQ': 'Ville de Québec', 'VQC': 'Ville de Québec', 'Ste-Julie': 'Sainte-Julie', 'Chateauguay': 'Châteauguay',
                'Région Lanaudière': 'Lanaudière', 'Montréal Ahuntsic': 'Montréal-Ahuntsic', 'Montréal Centre-Sud': 'Montréal-Centre-Sud',
-               'Mitis': 'La Mitis', 'New Brunswick': 'Nouveau-Brunswick', "Pays d'en haut": "Pays d'en Haut", 'MSJ': 'Mirabel-St-Jérôme'}
+               'Mitis': 'La Mitis', 'Saint-Hyacinthe': 'St-Hyacinthe', 'Saint-Félicien': 'St-Félicien', 'Montréal Nord': 'Montréal-Nord',
+               'Montréal Mercier-Hochelaga-Maisonneuve': 'Mercier-Hochelaga-Maisonneuve', 'Saint-Gabriel-de-Brandon': 'St-Gabriel-de-Brandon', 'New Brunswick': 'Nouveau-Brunswick', "Pays d'en haut": "Pays d'en Haut", 'MSJ': 'Mirabel-St-Jérôme'}
 MOIS = {'janvier': 1, 'février': 2, 'mars': 3, 'avril': 4, 'mai': 5, 'juin': 6, 'juillet': 7, 'août': 8,
         'sept': 9, 'septembre': 9, 'oct': 10, 'octobre': 10, 'nov': 11, 'novembre': 11, 'décembre': 12}
 
