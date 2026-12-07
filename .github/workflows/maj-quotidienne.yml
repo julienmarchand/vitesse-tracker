@@ -2,6 +2,7 @@ name: Mise à jour quotidienne
 on:
   schedule: [{cron: '0 11 * * *'}]   # tous les jours à 11 h UTC
   workflow_dispatch: {}
+concurrency: maj   # partagé avec chronos.yml: pas de push simultanés
 permissions: {contents: write}
 jobs:
   maj:

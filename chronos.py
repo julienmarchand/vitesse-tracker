@@ -95,13 +95,18 @@ def lire_textes(png):
             textes.append(lire(sortie, psm))
     return textes
 
+def args_cookies(nav):
+    """--cookies chrome (navigateur local) ou --cookies cookies.txt (fichier Netscape)."""
+    if not nav: return []
+    return ['--cookies', nav] if os.path.isfile(nav) else ['--cookies-from-browser', nav]
+
 def analyser_image(png, roster):
     return identifier(lire_textes(png), roster)
 
 def echantillonner(video_id, pas, dossier, navigateur=None):
     mp4 = os.path.join(dossier, video_id + '.mp4')
     if not os.path.exists(mp4):
-        cookies = ['--cookies-from-browser', navigateur] if navigateur else []   # si YouTube demande de confirmer qu'on n'est pas un robot
+        cookies = args_cookies(navigateur)   # si YouTube demande de confirmer qu'on n'est pas un robot
         subprocess.run(['yt-dlp', '-f', 'bv*[height<=480]/b[height<=480]', '--no-playlist', *cookies,
                         '-o', mp4, f'https://www.youtube.com/watch?v={video_id}'], check=True)
     cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-i', mp4, '-filter_complex',
@@ -153,7 +158,7 @@ class Sondeur:
         else:                 # ancien format {instant: code}: sans état
             self.vus = {int(k): v for k, v in brut.items()}
             self.etats = {t: (c, None, None) for t, c in self.vus.items()}
-    def cookies(self): return ['--cookies-from-browser', self.nav] if self.nav else []
+    def cookies(self): return args_cookies(self.nav)
     def adresse(self, renouveler=False):
         with self.verrou:
             if self.url is None or renouveler:
@@ -297,8 +302,14 @@ if __name__ == '__main__':
     out = json.load(open('chronos.json', encoding='utf-8')) if os.path.exists('chronos.json') else {}
     ids = videos_a_traiter(set(out)) if a.nouveaux else [vid]
     if not ids: print('Rien de nouveau: toutes les vidéos courte piste ont déjà un résultat dans chronos.json.')
+    echecs = []
     for vid in ids:
-        roster = charger_roster(vid, a.evenement)
-        dossier = os.path.join('cache', 'chronos', vid); os.makedirs(dossier, exist_ok=True)
-        out[vid] = traiter_video(vid, roster, a.pas, dossier, a.cookies) if a.complet else traiter_images(vid, roster, a.grille, dossier, a.cookies, a.travailleurs)
+        try:
+            roster = charger_roster(vid, a.evenement)
+            dossier = os.path.join('cache', 'chronos', vid); os.makedirs(dossier, exist_ok=True)
+            out[vid] = traiter_video(vid, roster, a.pas, dossier, a.cookies) if a.complet else traiter_images(vid, roster, a.grille, dossier, a.cookies, a.travailleurs)
+        except (SystemExit, Exception) as e:   # une vidéo en échec ne bloque pas les suivantes
+            if isinstance(e, SystemExit) and not e.code: raise
+            print(f'{vid}: échec ({e})', file=sys.stderr); echecs.append(vid); continue
         json.dump(out, open('chronos.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)   # enregistré après chaque vidéo
+    if echecs: sys.exit(f'Vidéos en échec: {echecs}')

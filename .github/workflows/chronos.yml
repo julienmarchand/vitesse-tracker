@@ -1,0 +1,39 @@
+name: Départs des courses dans les vidéos
+on:
+  workflow_dispatch:
+    inputs:
+      video:
+        description: "ID YouTube d'une vidéo à (re)traiter (vide = toutes les nouvelles vidéos courte piste)"
+        required: false
+        default: ''
+concurrency: maj   # partagé avec la mise à jour quotidienne: pas de push simultanés
+permissions: {contents: write}
+jobs:
+  chronos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      # Le dépôt utilise le format d'objets SHA-256, que actions/checkout ne sait pas récupérer: checkout manuel.
+      - run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git fetch --depth=1 origin "${{ github.ref_name }}"
+          git checkout -q -B "${{ github.ref_name }}" FETCH_HEAD
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: denoland/setup-deno@v2   # yt-dlp s'en sert pour déchiffrer les adresses YouTube
+        with: {deno-version: v2.x}
+      - run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg tesseract-ocr tesseract-ocr-fra poppler-utils
+          pip install -U "yt-dlp[default]"
+      - name: Repérer les départs
+        env: {VIDEO: '${{ inputs.video }}'}
+        run: |
+          if [ -n "$VIDEO" ]; then python3 chronos.py "$VIDEO"; else python3 chronos.py --nouveaux; fi
+      - run: python3 collecte.py   # régénère index.html avec les liens ▶
+        if: always()
+      - run: |
+          git config user.name "Julien Marchand" && git config user.email "julien@julienmarchand.com"
+          git add index.html videos_vus.json chronos.json
+          (git diff --cached --quiet || git commit -m "Départs des courses dans les vidéos") && git push origin HEAD:"${{ github.ref_name }}"
+        if: always()
