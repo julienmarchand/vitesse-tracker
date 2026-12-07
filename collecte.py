@@ -45,6 +45,11 @@ ALIAS_CLUBS = {'CPVVQ': 'Ville de Québec', 'VQC': 'Ville de Québec', 'Ste-Juli
 MOIS = {'janvier': 1, 'février': 2, 'mars': 3, 'avril': 4, 'mai': 5, 'juin': 6, 'juillet': 7, 'août': 8,
         'sept': 9, 'septembre': 9, 'oct': 10, 'octobre': 10, 'nov': 11, 'novembre': 11, 'décembre': 12}
 
+# Périmètre actuel: circuit Interrégional (courte piste) et Coupe Jeunesse (longue piste), mêmes patineurs. `--tout` l'enlève.
+def dans_perimetre(*textes):
+    t = norm(' '.join(textes))
+    return 'interregion' in t or 'coupe jeunesse' in t
+
 def norm(s):
     s = unicodedata.normalize('NFD', s).encode('ascii', 'ignore').decode()
     return re.sub(r'\s+', ' ', s.lower()).strip()
@@ -388,6 +393,7 @@ def lire_pdfs(a, evenements, lignes):
             if l['u'] not in vus: vus.add(l['u']); liens.append(l)
         print(f'  {saison_txt}: {len(liens)} fichiers listés sur la page de PVQ', file=sys.stderr)
         for l in liens:
+            if not a.tout and not dans_perimetre(l['t'], l['sec']): continue
             if re.match(r'(Classement|Résultats? du classement)', l['t']) and not re.search(r'\d{4}-\d{2}-\d{2}', l['t']):
                 continue  # classement cumulatif de fin de saison, pas une compétition
             chemin, err = telecharger_pdf(l['u'], dossier, a.hors_ligne)
@@ -421,7 +427,8 @@ def lire_pdfs(a, evenements, lignes):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--hors-ligne', action='store_true')
     ap.add_argument('--cache', default='cache'); ap.add_argument('--modele', default='modele.html')
-    ap.add_argument('--sortie', default='index.html'); a = ap.parse_args()
+    ap.add_argument('--sortie', default='index.html'); ap.add_argument('--tout', action='store_true', help='toutes les compétitions, pas seulement Interrégional et Coupe Jeunesse')
+    a = ap.parse_args()
     os.makedirs(a.cache, exist_ok=True)
     evenements, lignes, manquants = [], [], collections.defaultdict(int)
     for nom_liste in LISTES:
@@ -432,6 +439,7 @@ def main():
             print(f'  ! {nom_liste}: liste introuvable ou invalide, ignorée', file=sys.stderr); continue
         for c in compes:
             if not c.get('nom') or c.get('section') == 'hide' or any(e['code'] == c['code'] for e in evenements): continue
+            if not a.tout and not dans_perimetre(c['nom'], c.get('section', '')): continue
             texte = fetch(BASE + c['code'] + '.txt', a.cache, a.hors_ligne, est_gcpv)
             if not texte:  # absent, ou page d'accueil renvoyée à la place du fichier
                 manquants[nom_liste] += 1; continue
@@ -441,9 +449,13 @@ def main():
                                'fin_plus1': (date.fromisoformat(fin) + timedelta(1)).isoformat(),
                                'type': 'LP' if re.search(r'longue piste|\bLP\b', sect + ' ' + nom, re.I) else 'CP'})
     for l, n in manquants.items(): print(f'  ! {l}: {n} compétitions listées sans fichier de résultats en ligne', file=sys.stderr)
-    if not evenements: sys.exit('aucune compétition trouvée')
     lire_lp(a.cache, a.hors_ligne, evenements, lignes)
     lire_pdfs(a, evenements, lignes)
+    if not a.tout:  # lire_lp lit toutes les compétitions de longue piste: on ne garde que le périmètre
+        garde = {e['code'] for e in evenements if dans_perimetre(e['nom'], e['circuit'])}
+        evenements = [e for e in evenements if e['code'] in garde]; lignes = [l for l in lignes if l[1] in garde]
+        if not evenements: sys.exit('aucune compétition Interrégional / Coupe Jeunesse trouvée')
+    if not evenements: sys.exit('aucune compétition trouvée')
     evenements.sort(key=lambda e: e['date'])
     for e in evenements: e['saison'] = saison(e['date'])
     patineurs = construire(lignes)
