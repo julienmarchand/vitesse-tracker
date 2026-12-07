@@ -2,16 +2,22 @@
 """Repère le début de chaque course dans une diffusion YouTube en lisant l'infographique à l'écran (OCR).
 
 Usage:  python3 chronos.py --nouveaux [--cookies chrome]                      (toutes les vidéos courte piste pas encore traitées)
-        python3 chronos.py VIDEO_ID [--cookies chrome] [--evenement CODE]   (une vidéo: lit quelques images du flux, écrit chronos.json)
+        python3 chronos.py VIDEO_ID [--cookies chrome] [--evenement CODE]   (une vidéo: lit quelques images du flux, écrit data/chronos.json)
         python3 chronos.py VIDEO_ID --complet [--pas 10]                      (télécharge toute la vidéo: plus lent et plus lourd)
         python3 chronos.py --image image.png --video VIDEO_ID       (test: une seule image, sans télécharger)
 Prérequis: yt-dlp, ffmpeg, tesseract (aucune bibliothèque Python à installer).
 
 Principe: toutes les `pas` secondes, on lit deux zones de l'image. Un code de course (« 12C ») ou les noms des patineurs
-affichés identifient la course, en les comparant à la liste des participants de la compétition (lue dans index.html).
+affichés identifient la course, en les comparant à la liste des participants de la compétition (lue dans docs/index.html).
 Résultat: chronos.json = {video_id: {code_de_course: seconde_du_depart}}.
 """
 import argparse, bisect, collections, concurrent.futures as cf, glob, json, os, re, subprocess, sys, tempfile, threading, unicodedata
+
+import os
+RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # racine du dépôt (scripts/ est un cran plus bas)
+DATA = os.path.join(RACINE, 'data')        # données: JSON, rapports et cache/
+WEB = os.path.join(RACINE, 'docs')         # page publiée par GitHub Pages (dossier /docs)
+CHRONOS = os.path.join(DATA, 'chronos.json')
 
 # Zones lues (x, y, largeur, hauteur en fraction de l'image). Chaque diffuseur a sa mise en page: en ajouter au besoin.
 # nom: ((x, y, largeur, hauteur), mode tesseract: 6 = bloc de texte, 7 = une seule ligne)
@@ -25,7 +31,7 @@ def norm(s): return re.sub(r'[^a-z ]', ' ', unicodedata.normalize('NFD', s.lower
 
 def charger_roster(video_id, evenement=None):
     """{code de course: ensemble de noms de famille normalisés} de la compétition qui a cette vidéo."""
-    h = open('index.html', encoding='utf-8').read()
+    h = open(os.path.join(WEB, 'index.html'), encoding='utf-8').read()
     d = json.JSONDecoder().raw_decode(h[h.index('const DATA=') + 11:].removeprefix('/*DATA*/'))[0]
     if not evenement:
         evenement = next((c for c, vs in d['videos'].items() if any(video_id in v['u'] for v in vs)), None)
@@ -39,7 +45,7 @@ def charger_roster(video_id, evenement=None):
 
 def videos_a_traiter(deja):
     """Vidéos de compétitions courte piste (listées dans index.html) qui n'ont pas encore de résultat dans chronos.json."""
-    h = open('index.html', encoding='utf-8').read()
+    h = open(os.path.join(WEB, 'index.html'), encoding='utf-8').read()
     d = json.JSONDecoder().raw_decode(h[h.index('const DATA=') + 11:].removeprefix('/*DATA*/'))[0]
     type_ = {e['code']: e['type'] for e in d['events']}
     ids = []
@@ -299,17 +305,17 @@ if __name__ == '__main__':
     a.add_argument('--grille', type=int, default=60, help='secondes entre deux images (mode par défaut)'); a.add_argument('--travailleurs', type=int, default=6)
     a = a.parse_args(); vid = a.video or a.video2
     if a.image: print(analyser_image(a.image, charger_roster(vid, a.evenement))); sys.exit()
-    out = json.load(open('chronos.json', encoding='utf-8')) if os.path.exists('chronos.json') else {}
+    out = json.load(open(CHRONOS, encoding='utf-8')) if os.path.exists(CHRONOS) else {}
     ids = videos_a_traiter(set(out)) if a.nouveaux else [vid]
     if not ids: print('Rien de nouveau: toutes les vidéos courte piste ont déjà un résultat dans chronos.json.')
     echecs = []
     for vid in ids:
         try:
             roster = charger_roster(vid, a.evenement)
-            dossier = os.path.join('cache', 'chronos', vid); os.makedirs(dossier, exist_ok=True)
+            dossier = os.path.join(DATA, 'cache', 'chronos', vid); os.makedirs(dossier, exist_ok=True)
             out[vid] = traiter_video(vid, roster, a.pas, dossier, a.cookies) if a.complet else traiter_images(vid, roster, a.grille, dossier, a.cookies, a.travailleurs)
         except (SystemExit, Exception) as e:   # une vidéo en échec ne bloque pas les suivantes
             if isinstance(e, SystemExit) and not e.code: raise
             print(f'{vid}: échec ({e})', file=sys.stderr); echecs.append(vid); continue
-        json.dump(out, open('chronos.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)   # enregistré après chaque vidéo
+        json.dump(out, open(CHRONOS, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)   # enregistré après chaque vidéo
     if echecs: sys.exit(f'Vidéos en échec: {echecs}')

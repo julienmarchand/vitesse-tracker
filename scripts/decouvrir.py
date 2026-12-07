@@ -7,6 +7,8 @@ Montre, pour quelques compétitions, ce que le serveur répond à chaque adresse
 """
 import concurrent.futures, json, os, re, sys, urllib.request
 
+CACHE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'cache')
+
 H = 'https://resultatsendirect.org/'
 MODELES = ['gcpvsync/{c}.txt', 'gcpvsync/2526/{c}.txt', 'gcpvsync/2025-2026/{c}.txt', 'gcpvsync/archives/{c}.txt',
            'gcpvsync/archive/{c}.txt', 'gcpvsync/{c}.json', 'gcpvsync/{c}', '{c}.txt', 'event/{c}.txt']
@@ -22,8 +24,8 @@ def get(url):
 def vrai(t): return t.lstrip().startswith(';') and 'GCPV' in t[:200]
 
 def main():
-    os.makedirs('cache', exist_ok=True)
-    comp = json.load(open('cache/resultatsendirect.org_gcpvsync_compes2526.json', encoding='utf-8'))['compes']
+    os.makedirs(CACHE, exist_ok=True)
+    comp = json.load(open(os.path.join(CACHE, 'resultatsendirect.org_gcpvsync_compes2526.json'), encoding='utf-8'))['compes']
     codes = [c['code'] for c in comp if c.get('nom') and c.get('section') != 'hide']
     print('--- Réponses du serveur (code HTTP, type, taille, début) ---')
     gagnant = None
@@ -41,7 +43,7 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         for c, ok, t in ex.map(un, codes):
             if ok:
-                n += 1; open(f'cache/resultatsendirect.org_gcpvsync_{c}.txt', 'w', encoding='utf-8').write(t)
+                n += 1; open(os.path.join(CACHE, f'resultatsendirect.org_gcpvsync_{c}.txt'), 'w', encoding='utf-8').write(t)
     print(f'{n} fichiers sur {len(codes)} enregistrés dans cache/. Relancez ensuite: python3 collecte.py --hors-ligne')
 
 if __name__ == '__main__': main()

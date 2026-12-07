@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Collecte les résultats de resultatsendirect.org, associe les vidéos YouTube et génère index.html.
+"""Collecte les résultats de resultatsendirect.org, associe les vidéos YouTube et génère docs/index.html.
 
-Usage:  python3 collecte.py                 (télécharge tout, écrit index.html)
-        python3 collecte.py --hors-ligne    (n'utilise que le dossier cache/)
+Usage:  python3 collecte.py                 (télécharge tout, écrit docs/index.html)
+        python3 collecte.py --hors-ligne    (n'utilise que le dossier data/cache/)
 Aucune dépendance: bibliothèque standard de Python 3.9+.
 """
 import time, argparse, collections, csv, html.parser, io, json, os, re, shutil, subprocess, sys, unicodedata, urllib.parse, urllib.request, xml.etree.ElementTree as ET
 from datetime import date, timedelta
 from decimal import Decimal
+
+import os
+RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # racine du dépôt (scripts/ est un cran plus bas)
+DATA = os.path.join(RACINE, 'data')        # données: JSON, rapports et cache/
+WEB = os.path.join(RACINE, 'docs')         # page publiée par GitHub Pages (dossier /docs)
 
 BASE = 'https://resultatsendirect.org/gcpvsync/'
 # Flux YouTube (RSS). Ajoutez ici l'identifiant de la 2e chaîne (@PatinVitesseQcCDG) quand vous l'avez.
@@ -16,7 +21,7 @@ LISTES = ['compes.json']   # saison courante; les saisons passées viennent des 
 # Page « Résultats » de chaque saison passée sur le site de Patinage de vitesse Québec
 SAISONS_PDF = {'2025-2026': 'https://www.patinagedevitessequebec.ca/fr/fichiers/10789.html',
                '2024-2025': 'https://www.patinagedevitessequebec.ca/fr/fichiers/10161.html'}
-VIDEOS_VUS = 'videos_vus.json'  # mémoire des vidéos déjà vues: un flux RSS ne contient que les ~15 plus récentes
+VIDEOS_VUS = os.path.join(DATA, 'videos_vus.json')  # mémoire des vidéos déjà vues: un flux RSS ne contient que les ~15 plus récentes
 FLUX = ['https://www.youtube.com/feeds/videos.xml?channel_id=UC4H5zRPOMLrn1X3CQ6lkYmg',
         'https://www.youtube.com/feeds/videos.xml?playlist_id=PLq7_k0MCehj8WAy26TLDw9b2FWcyDX1m6']
 SAISON = 2026  # année de début de la saison (sert aux dates sans année)
@@ -45,10 +50,11 @@ ALIAS_CLUBS = {'CPVVQ': 'Ville de Québec', 'VQC': 'Ville de Québec', 'Ste-Juli
 MOIS = {'janvier': 1, 'février': 2, 'mars': 3, 'avril': 4, 'mai': 5, 'juin': 6, 'juillet': 7, 'août': 8,
         'sept': 9, 'septembre': 9, 'oct': 10, 'octobre': 10, 'nov': 11, 'novembre': 11, 'décembre': 12}
 
-# Périmètre actuel: circuit Interrégional (courte piste) et Coupe Jeunesse (longue piste), mêmes patineurs. `--tout` l'enlève.
+# Périmètre actuel: circuit Interrégional (courte piste), Coupe Jeunesse (longue piste) et Championnats québécois 10-12 ans
+# (mêmes patineurs que l'Interrégional). `--tout` l'enlève.
 def dans_perimetre(*textes):
     t = norm(' '.join(textes))
-    return 'interregion' in t or 'coupe jeunesse' in t
+    return 'interregion' in t or 'coupe jeunesse' in t or bool(re.search(r'\b10\s*-\s*12\s*ans\b', t))
 
 def norm(s):
     s = unicodedata.normalize('NFD', s).encode('ascii', 'ignore').decode()
@@ -245,7 +251,7 @@ def present(t, mots_titre):
 
 def associer(evenements, vids):
     """Chaque vidéo va à la compétition de même type (courte/longue piste) publiée ces jours-là dont les mots distinctifs
-    apparaissent le plus dans son titre. Ex æquo ou aucun indice: pas d'association (corriger dans videos_manuels.json)."""
+    apparaissent le plus dans son titre. Ex æquo ou aucun indice: pas d'association (corriger dans data/videos_manuels.json)."""
     out = collections.defaultdict(list)
     for v in vids:
         mt = norm(v['t']); mt_mots = mots(v['t'])
@@ -417,17 +423,17 @@ def lire_pdfs(a, evenements, lignes):
             evenements.append({'code': code, 'nom': nom, 'circuit': l['sec'], 'date': debut, 'debut': debut, 'fin': fin,
                                'fin_plus1': (date.fromisoformat(fin) + timedelta(1)).isoformat(), 'type': type_pdf(t), 'pdf': l['u']})
     if rapport:
-        with open('pdf_non_lus.txt', 'w', encoding='utf-8') as f:
+        with open(os.path.join(DATA, 'pdf_non_lus.txt'), 'w', encoding='utf-8') as f:
             for s, l, err, debut in rapport: f.write(f"{s} | {l['t']} | {l['sec']} | {l['u']}\n    -> {err}\n{debut}\n\n")
-        print(f'  ! {len(rapport)} fichiers PDF non lus: voir pdf_non_lus.txt', file=sys.stderr)
+        print(f'  ! {len(rapport)} fichiers PDF non lus: voir data/pdf_non_lus.txt', file=sys.stderr)
     if exemples:
-        with open('pdf_exemples.txt', 'w', encoding='utf-8') as f:  # un exemple complet (90 lignes) par type de format inconnu
+        with open(os.path.join(DATA, 'pdf_exemples.txt'), 'w', encoding='utf-8') as f:  # un exemple complet (90 lignes) par type de format inconnu
             for sig, (titre, extrait) in exemples.items(): f.write(f'===== {titre}\n{extrait}\n\n')
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--hors-ligne', action='store_true')
-    ap.add_argument('--cache', default='cache'); ap.add_argument('--modele', default='modele.html')
-    ap.add_argument('--sortie', default='index.html'); ap.add_argument('--tout', action='store_true', help='toutes les compétitions, pas seulement Interrégional et Coupe Jeunesse')
+    ap.add_argument('--cache', default=os.path.join(DATA, 'cache')); ap.add_argument('--modele', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'modele.html'))
+    ap.add_argument('--sortie', default=os.path.join(WEB, 'index.html')); ap.add_argument('--tout', action='store_true', help='toutes les compétitions, pas seulement Interrégional et Coupe Jeunesse')
     a = ap.parse_args()
     os.makedirs(a.cache, exist_ok=True)
     evenements, lignes, manquants = [], [], collections.defaultdict(int)
@@ -454,17 +460,17 @@ def main():
     if not a.tout:  # lire_lp lit toutes les compétitions de longue piste: on ne garde que le périmètre
         garde = {e['code'] for e in evenements if dans_perimetre(e['nom'], e['circuit'])}
         evenements = [e for e in evenements if e['code'] in garde]; lignes = [l for l in lignes if l[1] in garde]
-        if not evenements: sys.exit('aucune compétition Interrégional / Coupe Jeunesse trouvée')
+        if not evenements: sys.exit('aucune compétition du périmètre (Interrégional, Coupe Jeunesse, Québécois 10-12 ans) trouvée')
     if not evenements: sys.exit('aucune compétition trouvée')
     evenements.sort(key=lambda e: e['date'])
     for e in evenements: e['saison'] = saison(e['date'])
     patineurs = construire(lignes)
     videos = associer(evenements, lire_videos(a.cache, a.hors_ligne))
-    if os.path.exists('videos_manuels.json'):  # {"2611cj": [{"t": "Titre", "u": "https://youtu.be/..."}]}
-        videos.update(json.load(open('videos_manuels.json', encoding='utf-8')))
+    if os.path.exists(os.path.join(DATA, 'videos_manuels.json')):  # {"2611cj": [{"t": "Titre", "u": "https://youtu.be/..."}]}
+        videos.update(json.load(open(os.path.join(DATA, 'videos_manuels.json'), encoding='utf-8')))
     for e in evenements: e.pop('fin_plus1'); e.pop('debut'); e.pop('fin')
     officiels = sorted({canon(CODES[c]) for c in OFFICIELS} | {canon(c) for c in CENTRES}, key=norm)
-    chronos = json.load(open('chronos.json', encoding='utf-8')) if os.path.exists('chronos.json') else {}  # {id_video: {code_course: seconde}}, voir chronos.py
+    chronos = json.load(open(os.path.join(DATA, 'chronos.json'), encoding='utf-8')) if os.path.exists(os.path.join(DATA, 'chronos.json')) else {}  # {id_video: {code_course: seconde}}, voir chronos.py
     data = {'saisons': sorted({e['saison'] for e in evenements}, reverse=True), 'events': evenements, 'videos': videos, 'chronos': chronos, 'skaters': patineurs,
             'clubs': officiels}
     modele = open(a.modele, encoding='utf-8').read()

@@ -29,11 +29,11 @@ jobs:
       - name: Repérer les départs
         env: {VIDEO: '${{ inputs.video }}'}
         run: |
-          if [ -n "$VIDEO" ]; then python3 chronos.py "$VIDEO"; else python3 chronos.py --nouveaux; fi
-      - run: python3 collecte.py   # régénère index.html avec les liens ▶
+          if [ -n "$VIDEO" ]; then python3 scripts/chronos.py "$VIDEO"; else python3 scripts/chronos.py --nouveaux; fi
+      - run: python3 scripts/collecte.py   # régénère docs/index.html avec les liens ▶
         if: always()
       - run: |
           git config user.name "Julien Marchand" && git config user.email "julien@julienmarchand.com"
-          git add index.html videos_vus.json chronos.json
+          git add docs/index.html data/videos_vus.json data/chronos.json
           (git diff --cached --quiet || git commit -m "Départs des courses dans les vidéos") && git push origin HEAD:"${{ github.ref_name }}"
         if: always()
