@@ -27,6 +27,7 @@ ZONES = {'bas-gauche': ((0.03, 0.60, 0.30, 0.37), 6),   # Alma: liste des patine
          'etiquette': ((0.04, 0.62, 0.12, 0.055), 7),   # Alma: étiquette « 12C: terminé » / « 16A: 01:42.8 »
          'panneau': ((0.08, 0.05, 0.88, 0.62), 6)}      # Sherbrooke: panneau plein écran « 8B 500 Qualification… » + liste
 SEUIL = 150    # pixels plus clairs que ça = texte blanc de l'infographique
+HAUTEUR = 480  # hauteur max. du flux lu; la longue piste (bandeau plus petit à l'écran) passe à 720, voir plus bas
 AVANCE = 5     # le lien démarre quelques secondes avant la première image où la course est reconnue
 
 def norm(s): return re.sub(r'[^a-z ]', ' ', unicodedata.normalize('NFD', s.lower()).encode('ascii', 'ignore').decode())
@@ -131,7 +132,7 @@ def echantillonner(video_id, pas, dossier, navigateur=None):
     mp4 = os.path.join(dossier, video_id + '.mp4')
     if not os.path.exists(mp4):
         cookies = args_cookies(navigateur)   # si YouTube demande de confirmer qu'on n'est pas un robot
-        subprocess.run(['yt-dlp', '-f', 'bv*[height<=480]/b[height<=480]', '--no-playlist', *cookies,
+        subprocess.run(['yt-dlp', '-f', f'bv*[height<={HAUTEUR}]/b[height<={HAUTEUR}]', '--no-playlist', *cookies,
                         '-o', mp4, f'https://www.youtube.com/watch?v={video_id}'], check=True)
     cmd = ['ffmpeg', '-y', '-loglevel', 'error', '-i', mp4, '-filter_complex',
            f'[0:v]fps=1/{pas},split={len(ZONES)}' + ''.join(f'[s{i}]' for i in range(len(ZONES))) + ';' +
@@ -186,7 +187,7 @@ class Sondeur:
     def adresse(self, renouveler=False):
         with self.verrou:
             if self.url is None or renouveler:
-                r = subprocess.run(['yt-dlp', '-g', '-f', 'bv*[height<=480]', '--no-playlist', *self.cookies(), self.page], capture_output=True, text=True)
+                r = subprocess.run(['yt-dlp', '-g', '-f', f'bv*[height<={HAUTEUR}]', '--no-playlist', *self.cookies(), self.page], capture_output=True, text=True)
                 if r.returncode or not r.stdout.strip(): sys.exit('yt-dlp a échoué (essayez --cookies chrome):\n' + r.stderr[-400:])
                 self.url = r.stdout.strip().splitlines()[0]
             return self.url
@@ -336,6 +337,7 @@ if __name__ == '__main__':
     if not ids: print('Rien de nouveau: toutes les vidéos courte piste ont déjà un résultat dans chronos.json.')
     echecs = []
     for vid in ids:
+        HAUTEUR = 720 if type_video(vid, a.evenement) == 'LP' else 480   # à 480 p le texte du bandeau longue piste (7 px) est souvent illisible
         try:
             roster = charger_roster(vid, a.evenement)
             dossier = os.path.join(DATA, 'cache', 'chronos', vid); os.makedirs(dossier, exist_ok=True)

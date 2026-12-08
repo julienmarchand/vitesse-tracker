@@ -366,6 +366,98 @@ Pos          NOM, prénom       Cat.     Paire    100m
 
                                                 19 (+1.518s)   17 (+6.471s)
 
+===== Résultats Provinciale #4-C, 1 mars 2025, Chicoutimi
+                                           RÉSULTATS DE LA COMPÉTITION
+  24-25 Provinciale #4-C, Chicoutimi
+  Courte piste                                                                                    01-March-2025
+
+
+Masculin Groupe 1 Mixte
+
+    1 DANEAU, Zack (14 ans Mixte)                                        Montréal-Centre-Sud                           13,852
+     5A  1500-Mixte m   Qualif.   1    2: 18.771               10C 500-Mixte m   Qualif.   1   0: 44.780
+     15A 1500-Mixte m   Finale    4    2: 30.287   4,152 pts   20A 500-Mixte m   Finale    2   0: 44.319   4,700 pts
+     25A 1000-Mixte m   Finale    1    1: 33.483   5,000 pts
+
+    2 RIBICHESI, Antoine (15 ans Mixte)                                  Montréal-Centre-Sud                           13,321
+     5A  1500-Mixte m   Qualif.   3    2: 19.036               10B 500-Mixte m   Qualif.   2   0: 44.743
+     15A 1500-Mixte m   Finale    3    2: 30.130   4,418 pts   20A 500-Mixte m   Finale    1   0: 43.982   5,000 pts
+     25A 1000-Mixte m   Finale    5    1: 33.870   3,903 pts
+
+    3 LESAGE, Mika (17 ans Mixte)                                        CRCP-Laval                                    13,087
+     5B  1500-Mixte m   Qualif.   1    2: 30.221               10B 500-Mixte m   Qualif.   3   0: 44.886
+     15A 1500-Mixte m   Finale    1    2: 29.417   5,000 pts   20B 500-Mixte m   Finale    1   0: 45.129   3,669 pts
+     25A 1000-Mixte m   Finale    3    1: 33.733   4,418 pts
+
+    4 PELLETIER, François (15 ans Mixte)                                 CRCP-Laval                                    12,755
+     5A  1500-Mixte m   Qualif.   2    2: 18.864               10C 500-Mixte m   Qualif.   2   0: 45.486
+     15A 1500-Mixte m   Finale    2    2: 30.098   4,700 pts   20A 500-Mixte m   Finale    5   0: 44.643   3,903 pts
+     25A 1000-Mixte m   Finale    4    1: 33.866   4,152 pts
+
+    5 BOUCHER, Samuel (15 ans Mixte)                                     Longueuil                                     12,051
+     5B  1500-Mixte m   Qualif.   2    2: 30.537               10C 500-Mixte m   Qualif.   3   0: 46.099
+     15A 1500-Mixte m   Finale    5    2: 31.306   3,903 pts   20B 500-Mixte m   Finale    2   0: 45.414   3,448 pts
+     25A 1000-Mixte m   Finale    2    1: 33.666   4,700 pts
+
+    6 RENAUD, Alexis (15 ans Mixte)                                      CRCP-Laval                                    10,868
+     5A  1500-Mixte m   Qualif.   6   55: 55.555               10B 500-Mixte m   Qualif.   1   0: 44.656
+     15B 1500-Mixte m   Finale    1    2: 29.262   3,047 pts   20A 500-Mixte m   Finale    4   0: 44.580   4,152 pts
+     25B 1000-Mixte m   Finale    1    1: 36.233   3,669 pts
+
+    7 GULENOK, Mykhaylo (16 ans Mixte)                                   Montréal-Centre-Sud                            9,580
+     5B  1500-Mixte m   Qualif.   3    2: 31.188               10A 500-Mixte m   Qualif.   2   0: 44.830
+     15A 1500-Mixte m   Finale    6    2: 32.147   3,669 pts   20B 500-Mixte m   Finale    5   0: 46.049   2,864 pts
+     25B 1000-Mixte m   Finale    4    1: 36.611   3,047 pts
+
+    8 DUCHARME, Émile (16 ans Mixte)                                     CRCP-Laval                                     9,518
+     5B  1500-Mixte m   Qualif.   5    2: 31.502               10A 500-Mixte m   Qualif.   1   0: 44.740
+     15B 1500-Mixte m   Finale    6    2: 38.733   2,236 pts   20A 500-Mixte m   Finale    3   0: 44.447   4,418 pts
+     25B 1000-Mixte m   Finale    5    1: 37.716   2,864 pts
+
+    9 RAYMOND, Loan (17 ans Mixte)                                       CRCP-Laval                                     9,275
+     5B  1500-Mixte m   Qualif.   4    2: 31.225               10A 500-Mixte m   Qualif.   5   0: 45.430
+     15A 1500-Mixte m   Finale    7    2: 32.238   3,448 pts   20C 500-Mixte m   Finale    3   0: 44.761   2,379 pts
+     25B 1000-Mixte m   Finale    2    1: 36.381   3,448 pts
+
+   10 TESSIER, Remy (16 ans Mixte)                                       St-Hyacinthe                                   9,152
+     5B  1500-Mixte m   Qualif.   6    2: 31.854               10A 500-Mixte m   Qualif.   4   0: 44.975
+     15B 1500-Mixte m   Finale    2    2: 30.106   2,864 pts   20B 500-Mixte m   Finale    4   0: 45.687   3,047 pts
+     25B 1000-Mixte m   Finale    3    1: 36.529   3,241 pts
+
+   11 TRAN, Viet (16 ans Mixte)                                          CRCP-Laval                                     8,151
+     5A  1500-Mixte m   Qualif.   7        P-C4                10A 500-Mixte m   Qualif.   3   0: 44.940
+     15B 1500-Mixte m   Finale    4    2: 30.306   2,531 pts   20B 500-Mixte m   Finale    3   0: 45.532   3,241 pts
+     25C 1000-Mixte m   Finale    3    1: 50.956   2,379 pts
+
+   12 LAPLANTE, Samuel (16 ans Mixte)                                    CRCP-Laval                                     7,763
+     5B  1500-Mixte m   Qualif.   7    2: 32.721               10B 500-Mixte m   Qualif.   4   0: 45.156
+     15B 1500-Mixte m   Finale    5    2: 33.196   2,379 pts   20C 500-Mixte m   Finale    1   0: 44.570   2,692 pts
+     25C 1000-Mixte m   Finale    1    1: 50.674   2,692 pts
+
+   13 VEGA, Diego (15 ans Mixte)                                         CRCP-Laval                                     7,754
+     5A  1500-Mixte m   Qualif.   5    2: 26.241               10C 500-Mixte m   Qualif.   4        P-S8
+     15B 1500-Mixte m   Finale    3    2: 30.230   2,692 pts   20C 500-Mixte m   Finale    2   0: 44.696   2,531 pts
+     25C 1000-Mixte m   Finale    2    1: 50.893   2,531 pts
+
+   14 PANAIT, Robert (13 ans Mixte)                                      Longueuil                                      7,713
+     5A  1500-Mixte m   Qualif.   4    2: 26.214               10B 500-Mixte m   Qualif.   5   0: 46.044
+     15A 1500-Mixte m   Finale    8    2: 40.000   3,241 pts   20C 500-Mixte m   Finale    4   0: 46.104   2,236 pts
+     25C 1000-Mixte m   Finale    4    1: 51.236   2,236 pts
+
+   15 BEAUREGARD, Félix (13 ans Mixte)                                   CRCP-Laval                                        0
+5A   1500-Mixte m   Qualif.   8   N-DEP
+                                           RÉSULTATS DE LA COMPÉTITION
+  24-25 Provinciale #4-C, Chicoutimi
+  Courte piste                                                                                    01-March-2025
+
+
+Masculin Groupe 2 Mixte
+
+    1 BLEAU, Zachary (15 ans Mixte)                                      Ste-Julie                                     14,700
+     4B  1500-Mixte m   Qualif.   1    2: 26.662               9A  500-Mixte m   Qualif.   1   0: 46.747
+     14A 1500-Mixte m   Finale    2    2: 24.018   4,700 pts   19A 500-Mixte m   Finale    1   0: 44.597   5,000 pts
+     24A 1000-Mixte m   Finale    1    1: 38.376   5,000 pts
+
 ===== 2024-11-02 Résultats 500m F
                                            Classement général
 2024/11/11   11:06

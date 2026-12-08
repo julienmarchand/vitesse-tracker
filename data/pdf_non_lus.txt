@@ -64,117 +64,16 @@ Pos          NOM, prénom       Cat.     Paire    100m
 Pos          NOM, prénom        Cat.     Paire    100m
                                                                  500m
 
-2025-2026 | Résultats Circuit Provincial Nagano Skate #1-A, 11 octobre 2025, Drummondville | Provincial courte piste | https://media.publicationsports.com/767/1f0a83a6-e429-6922-b3e6-0242ac120003
-    -> hors ligne
-
-
-2025-2026 | Résultats Circuit Provincial Nagano Skate #1-B, 12 octobre 2025, Drummondville | Provincial courte piste | https://media.publicationsports.com/767/1f0a83a7-eecf-6768-a467-0242ac120003
-    -> hors ligne
-
-
-2025-2026 | Résultats Circuit Provincial Nagano Skate #1-C, 11 octobre 2025, Rivière-du-Loup | Provincial courte piste | https://media.publicationsports.com/767/1f0a83a8-acba-699e-924f-0242ac120003
-    -> hors ligne
-
-
-2025-2026 | Résultats Circuit Provincial Nagano Skate #1-D, 12 octobre 2025, Rivière-du-Loup | Provincial courte piste | https://media.publicationsports.com/767/1f0a83a9-7eb5-6660-9cb4-0242ac120003
-    -> hors ligne
-
-
-2025-2026 | Résultats Circuit Provincial Nagano Skate #2-A, 13-14 décembre 2025, Trois-Rivières | Provincial courte piste | https://media.publicationsports.com/767/1f0d9ea0-be79-6836-b6a4-0242ac120003
-    -> hors ligne
-
-
-2025-2026 | Résultats Circuit Provincial Nagano Skate #2-B, 13-14 décembre 2025, Chicoutimi | Provincial courte piste | https://media.publicationsports.com/767/1f0d9ea1-8734-6c3a-94e7-0242ac120003
-    -> hors ligne
-
-
-2025-2026 | Résultats Circuit Provincial Nagano Skate #2-C, 13-14 décembre 2025, Lévis | Provincial courte piste | https://media.publicationsports.com/767/1f0d9ea2-edbb-6598-95db-0242ac120003
-    -> hors ligne
-
-
-2025-2026 | Résultats Circuit Provincial Nagano Skate #3-A, 31 janvier 2026, Montréal | Provincial courte piste | https://media.publicationsports.com/767/1f1013af-fa0b-6f26-bfc3-0242ac120003
-    -> hors ligne
-
-
-2025-2026 | Résultats Circuit Provincial Nagano Skate #3-B, 1 février 2026, Montréal | Provincial courte piste | https://media.publicationsports.com/767/1f1013b1-0fcc-608a-9073-0242ac120003
-    -> hors ligne
-
-
-2025-2026 | Résultats Circuit Provincial Nagano Skate #3-C, 31 janvier 2026, Laval | Provincial courte piste | https://media.publicationsports.com/767/1f1013b1-aa73-68d6-947e-0242ac120003
-    -> hors ligne
-
-
-2025-2026 | Résultats Circuit Provincial Nagano Skate #3-D, 1 février 2026, Laval | Provincial courte piste | https://media.publicationsports.com/767/1f1013b2-1b7e-6ada-bc44-0242ac120003
-    -> hors ligne
-
-
-2025-2026 | Résultats Circuit Provincial Nagano Skate #4-AB, 7-8 mars 2026, Rimouski | Provincial courte piste | https://media.publicationsports.com/767/1f11b3e8-9dd3-6300-8c7a-0242ac120003
-    -> hors ligne
-
-
-2025-2026 | Résultats Circuit Provincial Nagano Skate #4-C, 7 mars 2026, Sherbrooke | Provincial courte piste | https://media.publicationsports.com/767/1f11b3e9-4f4b-6ee8-bf92-0242ac120003
-    -> hors ligne
-
-
-2025-2026 | Résultats Circuit Provincial Nagano Skate #4-D, 8 mars 2026, Sherbrooke | Provincial courte piste | https://media.publicationsports.com/767/1f11b3e9-c9ab-6206-833b-0242ac120003
-    -> hors ligne
-
-
-2024-2025 | Résultats Provinciale #1-A, 5-6 octobre 2024, Sherbrooke | Circuit Provincial | https://media.publicationsports.com/767/6cbaba0b-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
-
-
-2024-2025 | Résultats Provinciale #1-B, 5-6 octobre 2024, Rimouski | Circuit Provincial | https://media.publicationsports.com/767/6cbaba81-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
-
-
-2024-2025 | Résultats Provinciale #1-C, 12-13 octobre 2024, Québec | Circuit Provincial | https://media.publicationsports.com/767/6cbbcdfe-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
-
-
-2024-2025 | Résultats Provinciale #2-A, 14 décembre 2024, Trois-Rivières | Circuit Provincial | https://media.publicationsports.com/767/6cc2cf1f-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
-
-
-2024-2025 | Résultats Provinciale #2-B, 15 décembre 2024, Trois-Rivières | Circuit Provincial | https://media.publicationsports.com/767/6cc2cf9a-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
-
-
-2024-2025 | Résultats Provinciale #2-C, 14 décembre 2024, Montréal | Circuit Provincial | https://media.publicationsports.com/767/6cc2d013-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
-
-
-2024-2025 | Résultats Provinciale #2-D, 15 décembre 2024, Montréal | Circuit Provincial | https://media.publicationsports.com/767/6cc2d08b-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
-
-
-2024-2025 | Résultats Provinciale #3-A, 25-26 janvier 2025, Chicoutimi | Circuit Provincial | https://media.publicationsports.com/767/6cc635b9-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
-
-
-2024-2025 | Résultats Provinciale #3-B 1-2 février 2025, Trois-Rivières | Circuit Provincial | https://media.publicationsports.com/767/6cc69ec4-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
-
-
-2024-2025 | Résultats Provinciale #3-C 1-2 février 2025, Montréal | Circuit Provincial | https://media.publicationsports.com/767/6cc69f39-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
-
-
-2024-2025 | Résultats Provinciale #4-A, 1 mars 2025, Lévis | Circuit Provincial | https://media.publicationsports.com/767/6cca6371-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
-
-
-2024-2025 | Résultats Provinciale #4-B, 2 mars 2025, Lévis | Circuit Provincial | https://media.publicationsports.com/767/6cca64e3-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
-
-
 2024-2025 | Résultats Provinciale #4-C, 1 mars 2025, Chicoutimi | Circuit Provincial | https://media.publicationsports.com/767/6cca63f0-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
+    -> format non reconnu
+RÉSULTATS DE LA COMPÉTITION
+  24-25 Provinciale #4-C, Chicoutimi
+  Courte piste                                                                                    01-March-2025
 
 
-2024-2025 | Résultats Provinciale #4-D, 2 mars 2025, Chicoutimi | Circuit Provincial | https://media.publicationsports.com/767/6cca6560-2f69-11f0-80ed-0611ff2db335
-    -> hors ligne
+Masculin Groupe 1 Mixte
 
+    1 DANEAU, Zack (14 ans Mixte)                                        Montréal-Centre-Sud                           13,852
 
 2024-2025 | 2024-11-02 Résultats 500m F | Coupe Jeunesse LP | https://media.publicationsports.com/767/6cbecf3b-2f69-11f0-80ed-0611ff2db335
     -> format non reconnu
