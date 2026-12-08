@@ -1,5 +1,45 @@
 [
  {
+  "t": "Prise de temps 2026-02-28",
+  "u": "https://www.youtube.com/watch?v=l4Rn5F6LXi0",
+  "d": "2026-03-01"
+ },
+ {
+  "t": "Championnats Québécois de la Jeunesse Longue Piste - 29 mars 2026",
+  "u": "https://www.youtube.com/watch?v=ZgxUZVaHrAI",
+  "d": "2026-03-30"
+ },
+ {
+  "t": "Championnats Québécois Collégial-Universitaire - 4 avril 2026",
+  "u": "https://www.youtube.com/watch?v=jXgXtoK6mxo",
+  "d": "2026-04-04"
+ },
+ {
+  "t": "Championnats Québécois Collégial-Universitaire et Longue Piste 14-15 ans - 5 avril 2026",
+  "u": "https://www.youtube.com/watch?v=VyMvNvv9MEU",
+  "d": "2026-04-05"
+ },
+ {
+  "t": "Prise de temps 2026-08-29",
+  "u": "https://www.youtube.com/watch?v=Bgk93snf7gk",
+  "d": "2026-08-30"
+ },
+ {
+  "t": "Prise de temps 2026-09-12",
+  "u": "https://www.youtube.com/watch?v=DG2ixj2y_Kg",
+  "d": "2026-09-13"
+ },
+ {
+  "t": "Coupe Québec 1 - 19 sept 2026",
+  "u": "https://www.youtube.com/watch?v=b7IgvA4nPmY",
+  "d": "2026-09-19"
+ },
+ {
+  "t": "Coupe Québec 1 - 20 sept 2026",
+  "u": "https://www.youtube.com/watch?v=hgtNgUj6PJ8",
+  "d": "2026-09-20"
+ },
+ {
   "t": "Provinciale Nagano 1A - Rimouski - 3 oct 2026",
   "u": "https://www.youtube.com/watch?v=wo9qbVZrR5Y",
   "d": "2026-10-03"
@@ -25,6 +65,11 @@
   "d": "2026-10-05"
  },
  {
+  "t": "Prise de temps 2026-10-09",
+  "u": "https://www.youtube.com/watch?v=7W9HUTmGBR8",
+  "d": "2026-10-10"
+ },
+ {
   "t": "ARPVQ Regional 1 Levis 17 octobre 2026",
   "u": "https://www.youtube.com/watch?v=NwBje6oU4E4",
   "d": "2026-10-17"
@@ -38,6 +83,21 @@
   "t": "Collégiale-Universitaire 1 courte piste - Québec - 24 oct 2026",
   "u": "https://www.youtube.com/watch?v=Rrs06WOgUDI",
   "d": "2026-10-25"
+ },
+ {
+  "t": "Collégiale-Universitaire 1 longue piste - Québec - 25 oct 2026",
+  "u": "https://www.youtube.com/watch?v=TFmQvCmXZRM",
+  "d": "2026-10-26"
+ },
+ {
+  "t": "Festival des vives lames LP - Québec - 7 nov 2026",
+  "u": "https://www.youtube.com/watch?v=HpVth4_vkEQ",
+  "d": "2026-11-08"
+ },
+ {
+  "t": "Coupe Jeunesse 1 - Québec - 8 novembre 2026",
+  "u": "https://www.youtube.com/watch?v=jkYBS0610S0",
+  "d": "2026-11-09"
  },
  {
   "t": "Provinciale Nagano 2A - Sherbrooke - 14 nov 2026",
@@ -70,9 +130,24 @@
   "d": "2026-11-15"
  },
  {
+  "t": "Cap Jeux du Canada DEFI",
+  "u": "https://www.youtube.com/watch?v=4aI1-E_koLo",
+  "d": "2026-11-15"
+ },
+ {
   "t": "Regionale de Québec #2 - Portneuf - 21 novembre 2026",
   "u": "https://www.youtube.com/watch?v=zhFYsso_uME",
   "d": "2026-11-21"
+ },
+ {
+  "t": "Coupe Québec 2 - 21 nov 2026",
+  "u": "https://www.youtube.com/watch?v=LZB6VxUHsVo",
+  "d": "2026-11-21"
+ },
+ {
+  "t": "Coupe Québec 2 - 22 nov 2026",
+  "u": "https://www.youtube.com/watch?v=-aE4pwLjUok",
+  "d": "2026-11-22"
  },
  {
   "t": "Région Est - Coupe de l'Est #2 - Rimouski - 29 novembre 2026",

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Repère le début de chaque course dans une diffusion YouTube en lisant l'infographique à l'écran (OCR).
 
-Usage:  python3 chronos.py --nouveaux [--cookies chrome]                      (toutes les vidéos courte piste pas encore traitées)
+Usage:  python3 chronos.py --nouveaux [--cookies chrome]                      (toutes les vidéos courte et longue piste pas encore traitées)
         python3 chronos.py VIDEO_ID [--cookies chrome] [--evenement CODE]   (une vidéo: lit quelques images du flux, écrit data/chronos.json)
         python3 chronos.py VIDEO_ID --complet [--pas 10]                      (télécharge toute la vidéo: plus lent et plus lourd)
         python3 chronos.py --image image.png --video VIDEO_ID       (test: une seule image, sans télécharger)
@@ -9,6 +9,8 @@ Prérequis: yt-dlp, ffmpeg, tesseract (aucune bibliothèque Python à installer)
 
 Principe: toutes les `pas` secondes, on lit deux zones de l'image. Un code de course (« 12C ») ou les noms des patineurs
 affichés identifient la course, en les comparant à la liste des participants de la compétition (lue dans docs/index.html).
+Longue piste (Coupe Jeunesse): les départs groupés (300, 1000, 1500 m, mass start) affichent le même bandeau « 5D: 35.4 » que la
+courte piste; le 500 m se patine en paires et n'affiche que deux noms (pas de code): une paire est reconnue à ses deux noms.
 Résultat: chronos.json = {video_id: {code_de_course: seconde_du_depart}}.
 """
 import argparse, bisect, collections, concurrent.futures as cf, glob, json, os, re, subprocess, sys, tempfile, threading, unicodedata
@@ -43,14 +45,26 @@ def charger_roster(video_id, evenement=None):
             for r in p['e'][evenement]['r']: roster[r[0]] |= {w for w in nom if len(w) > 2}
     return roster
 
-def videos_a_traiter(deja):
-    """Vidéos de compétitions courte piste (listées dans index.html) qui n'ont pas encore de résultat dans chronos.json."""
+def type_video(video_id, evenement=None):
+    """'CP' ou 'LP' selon la compétition qui a cette vidéo."""
     h = open(os.path.join(WEB, 'index.html'), encoding='utf-8').read()
     d = json.JSONDecoder().raw_decode(h[h.index('const DATA=') + 11:].removeprefix('/*DATA*/'))[0]
-    type_ = {e['code']: e['type'] for e in d['events']}
+    if not evenement: evenement = next((c for c, vs in d['videos'].items() if any(video_id in v['u'] for v in vs)), None)
+    return next((e['type'] for e in d['events'] if e['code'] == evenement), 'CP')
+
+def multi_jours(video_id, evenement=None):
+    """True si la compétition de cette vidéo dure plusieurs jours (provinciales): chaque vidéo ne couvre alors qu'une partie des courses."""
+    h = open(os.path.join(WEB, 'index.html'), encoding='utf-8').read()
+    d = json.JSONDecoder().raw_decode(h[h.index('const DATA=') + 11:].removeprefix('/*DATA*/'))[0]
+    if not evenement: evenement = next((c for c, vs in d['videos'].items() if any(video_id in v['u'] for v in vs)), None)
+    return any(e['code'] == evenement and e.get('fin') for e in d['events'])
+
+def videos_a_traiter(deja):
+    """Vidéos de compétitions (courte et longue piste, listées dans index.html) qui n'ont pas encore de résultat dans chronos.json."""
+    h = open(os.path.join(WEB, 'index.html'), encoding='utf-8').read()
+    d = json.JSONDecoder().raw_decode(h[h.index('const DATA=') + 11:].removeprefix('/*DATA*/'))[0]
     ids = []
     for code, vs in d['videos'].items():
-        if type_.get(code) != 'CP': continue
         for v in vs:
             m = re.search(r'[?&]v=([\w-]{11})', v['u'])
             if m and m[1] not in deja and m[1] not in ids: ids.append(m[1])
@@ -71,13 +85,17 @@ def identifier(textes, roster):
     mots = set(norm(texte).split())
     def nb(c): return sum(w in mots for w in roster[c])                  # noms reconnus
     def score(c): return (nb(c), nb(c) / max(len(roster[c]), 1))         # d'abord le nombre: 22A (4 noms) ⊂ 16A (8 noms)
-    etiquette = {c.upper() for c in re.findall(r'\b(\d{1,2}[A-Fa-f])\s*:', texte)} & set(roster)   # « 12C: terminé »
-    autres = {c.upper() for c in re.findall(r'\b(\d{1,2}[A-Fa-f])\b', texte)} & set(roster)
+    etiquette = {c.upper() for c in re.findall(r'\b(\d{1,2}[A-Za-z])\s*:', texte)} & set(roster)   # « 12C: terminé »
+    autres = {c.upper() for c in re.findall(r'\b(\d{1,2}[A-Za-z])\b', texte)} & set(roster)
     codes = etiquette | {c for c in autres if score(c)[1] >= 0.3}   # « 2A » dans « Interrégionale 2A » ne compte pas seul
     if codes:
         c = max(codes, key=score); return c, score(c)[1]
     c = max(roster, key=score, default=None)
-    return (c, score(c)[1]) if c and nb(c) >= 3 and score(c)[1] >= 0.6 else None
+    if not c: return None
+    # une paire (500 m longue piste) n'a que deux noms et pas de code à l'écran: les deux noms doivent être lus.
+    # Un groupe plus nombreux qui contient les mêmes noms (300 m) l'emporte dans max() quand il est à l'écran.
+    paire = len(roster[c]) == 2 and nb(c) == 2
+    return (c, score(c)[1]) if (nb(c) >= 3 and score(c)[1] >= 0.6) or paire else None
 
 def etat(textes, code):
     """État lu dans l'étiquette de la course: ('course', secondes écoulées) pendant (« 16A: 01:42.8 »), ('fini', None) après
@@ -265,7 +283,9 @@ def preciser(s, fenetres, travailleurs, rondes=8):
         s.lot(set(req.values()), travailleurs)
     return reel
 
-def traiter_images(video_id, roster, grille, dossier, navigateur=None, travailleurs=6, sondeur=None):
+def traiter_images(video_id, roster, grille, dossier, navigateur=None, travailleurs=6, sondeur=None, multi=False):
+    """multi: compétition de deux jours, une vidéo par jour. Les courses de l'autre jour ne sont pas dans cette vidéo: le balayage
+    fin ne cherche donc que les courses manquantes situées entre deux courses repérées."""
     s = sondeur or Sondeur(video_id, roster, dossier, navigateur)
     duree = s.duree()
     print(f'{video_id}: {duree // 3600} h {duree % 3600 // 60:02d}, une image toutes les {grille} s, {travailleurs} lectures en parallèle')
@@ -275,8 +295,10 @@ def traiter_images(video_id, roster, grille, dossier, navigateur=None, travaille
     p, ordre, req = coherents(premiers(s.vus)), sorted(roster, key=cle_ordre), []
     for i, c in enumerate(ordre):
         if c in p: continue
-        av = next((p[x] for x in reversed(ordre[:i]) if x in p), 0)
-        ap = next((p[x] for x in ordre[i + 1:] if x in p), duree)
+        av = next((p[x] for x in reversed(ordre[:i]) if x in p), None)
+        ap = next((p[x] for x in ordre[i + 1:] if x in p), None)
+        if multi and (av is None or ap is None): continue   # avant la première ou après la dernière course vue: autre jour
+        av = 0 if av is None else av; ap = duree if ap is None else ap
         req += range(av + 15, ap, 15)
     if req:
         print(f'  balayage fin pour {len(set(ordre) - set(p))} courses manquantes')
@@ -293,16 +315,20 @@ def traiter_images(video_id, roster, grille, dossier, navigateur=None, travaille
         depart[c], prec = d, d
     print(f'  départ lu au chronomètre pour {len(reel)} courses; début de l\'affichage pour les {len(depart) - len(reel)} autres')
     ecartes = sorted(set(premiers(s.vus)) - set(p))
-    print(f'{video_id}: {len(depart)}/{len(roster)} courses repérées avec {len(s.vus)} images; incohérentes écartées: {ecartes}; '
-          f'manquantes: {sorted(set(roster) - set(depart), key=cle_ordre)}')
+    attendues = set(roster)
+    if multi and depart:   # seules les courses entre la première et la dernière repérées sont attendues dans cette vidéo
+        lo, hi = min(depart, key=cle_ordre), max(depart, key=cle_ordre)
+        attendues = {c for c in roster if cle_ordre(lo) <= cle_ordre(c) <= cle_ordre(hi)}
+    print(f'{video_id}: {len(depart)}/{len(attendues)} courses repérées avec {len(s.vus)} images; incohérentes écartées: {ecartes}; '
+          f'manquantes: {sorted(attendues - set(depart), key=cle_ordre)}')
     return depart
 
 if __name__ == '__main__':
     a = argparse.ArgumentParser()
     a.add_argument('video', nargs='?'); a.add_argument('--video', dest='video2'); a.add_argument('--image')
     a.add_argument('--pas', type=int, default=10); a.add_argument('--evenement'); a.add_argument('--cookies', help='ex. chrome, safari, firefox'); a.add_argument('--complet', action='store_true', help='télécharger toute la vidéo')
-    a.add_argument('--nouveaux', action='store_true', help='traiter toutes les vidéos courte piste pas encore dans chronos.json')
-    a.add_argument('--grille', type=int, default=60, help='secondes entre deux images (mode par défaut)'); a.add_argument('--travailleurs', type=int, default=6)
+    a.add_argument('--nouveaux', action='store_true', help='traiter toutes les vidéos pas encore dans chronos.json')
+    a.add_argument('--grille', type=int, default=None, help='secondes entre deux images (mode par défaut; 60 en courte piste, 30 en longue piste)'); a.add_argument('--travailleurs', type=int, default=6)
     a = a.parse_args(); vid = a.video or a.video2
     if a.image: print(analyser_image(a.image, charger_roster(vid, a.evenement))); sys.exit()
     out = json.load(open(CHRONOS, encoding='utf-8')) if os.path.exists(CHRONOS) else {}
@@ -313,7 +339,7 @@ if __name__ == '__main__':
         try:
             roster = charger_roster(vid, a.evenement)
             dossier = os.path.join(DATA, 'cache', 'chronos', vid); os.makedirs(dossier, exist_ok=True)
-            out[vid] = traiter_video(vid, roster, a.pas, dossier, a.cookies) if a.complet else traiter_images(vid, roster, a.grille, dossier, a.cookies, a.travailleurs)
+            out[vid] = traiter_video(vid, roster, a.pas, dossier, a.cookies) if a.complet else traiter_images(vid, roster, a.grille or (30 if type_video(vid, a.evenement) == 'LP' else 60), dossier, a.cookies, a.travailleurs, multi=multi_jours(vid, a.evenement))
         except (SystemExit, Exception) as e:   # une vidéo en échec ne bloque pas les suivantes
             if isinstance(e, SystemExit) and not e.code: raise
             print(f'{vid}: échec ({e})', file=sys.stderr); echecs.append(vid); continue

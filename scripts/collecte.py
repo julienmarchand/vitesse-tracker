@@ -15,7 +15,7 @@ DATA = os.path.join(RACINE, 'data')        # données: JSON, rapports et cache/
 WEB = os.path.join(RACINE, 'docs')         # page publiée par GitHub Pages (dossier /docs)
 
 BASE = 'https://resultatsendirect.org/gcpvsync/'
-# Flux YouTube (RSS). Ajoutez ici l'identifiant de la 2e chaîne (@PatinVitesseQcCDG) quand vous l'avez.
+# Flux YouTube (RSS): chaîne PatinVitesseQc (courte piste), sa liste de lecture, et @PatinVitesseQcCDG (Centre de glaces Intact Assurance: longue piste).
 # Listes de compétitions (une par saison). Les fichiers .txt de chaque compétition sont lus au même endroit.
 LISTES = ['compes.json']   # saison courante; les saisons passées viennent des PDF de PVQ (SAISONS_PDF)
 # Page « Résultats » de chaque saison passée sur le site de Patinage de vitesse Québec
@@ -23,7 +23,8 @@ SAISONS_PDF = {'2025-2026': 'https://www.patinagedevitessequebec.ca/fr/fichiers/
                '2024-2025': 'https://www.patinagedevitessequebec.ca/fr/fichiers/10161.html'}
 VIDEOS_VUS = os.path.join(DATA, 'videos_vus.json')  # mémoire des vidéos déjà vues: un flux RSS ne contient que les ~15 plus récentes
 FLUX = ['https://www.youtube.com/feeds/videos.xml?channel_id=UC4H5zRPOMLrn1X3CQ6lkYmg',
-        'https://www.youtube.com/feeds/videos.xml?playlist_id=PLq7_k0MCehj8WAy26TLDw9b2FWcyDX1m6']
+        'https://www.youtube.com/feeds/videos.xml?playlist_id=PLq7_k0MCehj8WAy26TLDw9b2FWcyDX1m6',
+        'https://www.youtube.com/feeds/videos.xml?channel_id=UCfxsdqbjfbGb5cxZB00Kl0g']
 SAISON = 2026  # année de début de la saison (sert aux dates sans année)
 # Codes de clubs du système longue piste -> noms complets des fichiers GCPV. Codes inconnus: affichés tels quels.
 CODES = {'AMQ': 'Amqui', 'BRM': 'Brampton', 'CGY': 'Calgary', 'CTG': 'Châteauguay', 'DRU': 'Drummondville', 'GAT': 'Gatineau',
@@ -50,11 +51,21 @@ ALIAS_CLUBS = {'CPVVQ': 'Ville de Québec', 'VQC': 'Ville de Québec', 'Ste-Juli
 MOIS = {'janvier': 1, 'février': 2, 'mars': 3, 'avril': 4, 'mai': 5, 'juin': 6, 'juillet': 7, 'août': 8,
         'sept': 9, 'septembre': 9, 'oct': 10, 'octobre': 10, 'nov': 11, 'novembre': 11, 'décembre': 12}
 
-# Périmètre actuel: circuit Interrégional (courte piste), Coupe Jeunesse (longue piste) et Championnats québécois 10-12 ans
-# (mêmes patineurs que l'Interrégional). `--tout` l'enlève.
+# Périmètre actuel: circuits Interrégional et Provincial (courte piste), Coupe Jeunesse (longue piste) et Championnats québécois
+# 10-12 ans (mêmes patineurs que l'Interrégional). `--tout` l'enlève.
 def dans_perimetre(*textes):
     t = norm(' '.join(textes))
-    return 'interregion' in t or 'coupe jeunesse' in t or bool(re.search(r'\b10\s*-\s*12\s*ans\b', t))
+    return 'interregion' in t or 'provincial' in t or 'coupe jeunesse' in t or bool(re.search(r'\b10\s*-\s*12\s*ans\b', t))
+
+def circuit_de(nom, sec):
+    """Circuit d'une compétition, pour le sélecteur de la page. Les libellés des sources varient (« Circuit Interrégional »,
+    « Interrégional courte piste », « Coupe jeunesse longue piste »...): on les ramène à un nom unique."""
+    n, s = norm(nom), norm(sec)
+    if 'coupe jeunesse' in n or 'coupe jeunesse' in s: return 'Coupe Jeunesse'
+    if re.search(r'\b10\s*-\s*12\s*ans\b', n): return 'Championnats québécois 10-12 ans'
+    if 'provincial' in n or 'provincial' in s: return 'Provincial'
+    if 'interregion' in n or 'interregion' in s: return 'Interrégional'
+    return re.sub(r'^Circuit\s+', '', sec.strip()) or nom.strip()
 
 def norm(s):
     s = unicodedata.normalize('NFD', s).encode('ascii', 'ignore').decode()
@@ -105,6 +116,11 @@ def ms(t):
 # Les lecteurs produisent des lignes brutes; construire() les regroupe ensuite par patineur.
 #   ('r', événement, nom, club, âge, catégorie, [course, distance, manche, rang, temps, points, statut])
 #   ('c', événement, nom, club, [catégorie, position, points])      <- classement final
+def sans_etiquette(prenom):
+    """'Magalie(VQC)' -> 'Magalie': le fichier colle parfois le club d'origine (code entre parenthèses) au prénom, ce qui
+    séparerait le patineur de ses autres compétitions."""
+    return re.sub(r'\s*\([A-Za-z]{2,4}\)\s*$', '', prenom.strip())
+
 def lire_evenement(code, texte, lignes):
     cur, classement, cats, n0 = None, False, {}, len(lignes)
     for row in csv.reader(io.StringIO(texte)):
@@ -117,19 +133,19 @@ def lire_evenement(code, texte, lignes):
                 m = re.match(r'(Mass start)\s*(\d+)m\s+(\w+)', titre, re.I)
                 if m: dist, etape, n = f'Mass start {m[2]} m', m[3], int(m[2])
                 else:
-                    m = re.match(r'(S\s+)?(\d+)\s+(\w+)', titre)
+                    m = re.match(r'(S\s+)?(\d+)\s+(\w+(?:-\w+)?)', titre)   # « 500 Qualification... », « 500 Demi-Finale... »
                     if not m: continue
                     dist, etape, n = f"{'S ' if m[1] else ''}{m[2]} m", m[3], int(m[2])
-                cur = {'c': row[0], 'd': dist, 's': 'Qualif.' if etape.startswith('Qual') else etape, 'n': n}
+                cur = {'c': row[0], 'd': dist, 's': 'Qualif.' if etape.startswith('Qual') else 'Demi-finale' if etape.lower().startswith('demi') else etape, 'n': n}
             elif not classement and cur and len(row) >= 11:
                 _, _, _, nom, prenom, club, rang, tm, pts, st, age = row[:11]
                 info = st.startswith('AV-')  # « avance en finale A/B... »: information, pas une pénalité; le temps reste valide
                 masque = (st != '.' and not info) or float(tm) == 0 or (cur['s'] == 'Qualif.' and cur['n'] == 1500)
-                lignes.append(('r', code, f'{nom.strip()}, {prenom.strip()}', canon(club), age, None,
+                lignes.append(('r', code, f'{nom.strip()}, {sans_etiquette(prenom)}', canon(club), age, None,
                                [cur['c'], cur['d'], cur['s'], int(rang), None if masque else temps(tm), int(float(pts)), None if (st == '.' or info) else st]))
             elif classement and len(row) >= 8:
                 cat = re.sub(r'\s+', ' ', row[1]).strip(); cats[cat] = cats.get(cat, 0) + 1
-                lignes.append(('c', code, f'{row[3].strip()}, {row[4].strip()}', canon(row[5]), [cat, cats[cat], int(float(row[6]))]))
+                lignes.append(('c', code, f'{row[3].strip()}, {sans_etiquette(row[4])}', canon(row[5]), [cat, cats[cat], int(float(row[6]))]))
         except ValueError:
             print(f'  ! {code}: ligne ignorée {row[:6]}', file=sys.stderr)
     return any(l[0] == 'r' for l in lignes[n0:])
@@ -246,6 +262,29 @@ def jetons(ev):
     if m and m[2]: j.add((m[1] + m[2]).lower())
     return j
 
+_RE_JOUR = re.compile(r'\b(\d{1,2})(?:er)?\s+(' + '|'.join(sorted(_MOIS_ASCII, key=len, reverse=True)) + r')\b(?:\s+(20\d\d))?')
+
+def jour_video(titre, ref):
+    """Jour filmé, lu dans le titre (« ... - 4 oct 2026 »): date ISO, ou None. `ref` (date de publication de la vidéo, à défaut
+    début de la compétition) donne l'année quand le titre n'en a pas."""
+    ms = list(_RE_JOUR.finditer(norm(titre)))
+    if not ms: return None
+    m = ms[-1]; mo = _MOIS_ASCII[m[2]]; r = date.fromisoformat(ref)
+    try:
+        d = date(int(m[3]) if m[3] else r.year, mo, int(m[1]))
+        if not m[3] and d > r + timedelta(1): d = date(d.year - 1, mo, int(m[1]))
+    except ValueError: return None
+    return d.isoformat()
+
+def ajouter_jours(videos, evenements, publiees):
+    """Ajoute `j` (jour filmé) à chaque vidéo et les trie par jour: une compétition sur deux jours a deux vidéos distinctes."""
+    debut = {e['code']: e['date'] for e in evenements}
+    for code, vs in videos.items():
+        for v in vs:
+            v['j'] = jour_video(v['t'], publiees.get(v['u']) or debut.get(code) or '2000-01-01')
+            if v['j'] is None: del v['j']
+        vs.sort(key=lambda v: (v.get('j', '9999'), v['t']))
+
 def present(t, mots_titre):
     return any(w == t or (len(t) >= 6 and len(w) >= 6 and w[:6] == t[:6]) for w in mots_titre)
 
@@ -256,17 +295,24 @@ def associer(evenements, vids):
     for v in vids:
         mt = norm(v['t']); mt_mots = mots(v['t'])
         lp, cp = bool(re.search(r'longue piste|\blp\b', mt)), 'courte piste' in mt
+        rencontre_v = {w for w in mt_mots if re.fullmatch(r'\d+[a-z]', w)}   # « 1B » dans « Provinciale Nagano 1B - Trois-Rivières »
         elig = []
         for ev in evenements:
             if not (ev['debut'] <= v['d'] <= ev['fin_plus1']): continue
             j = jetons(ev)
+            # Rencontres jumelles (provinciales 1A, 1B, 1C...): une vidéo qui nomme une rencontre ne va pas à une autre, même si
+            # c'est la seule publiée (les résultats des autres peuvent manquer encore)
+            rencontre_e = {w for w in j if re.fullmatch(r'\d+[a-z]', w)}
+            if rencontre_v and rencontre_e and not rencontre_v & rencontre_e: continue
             if ev['type'] == 'CP' and lp: continue
             if ev['type'] == 'LP' and (cp or not (lp or (j and all(present(t, mt_mots) for t in j)))): continue
-            elig.append((sum(present(t, mt_mots) for t in j), ev))
+            elig.append((sum(present(t, mt_mots) for t in j), ev, bool(rencontre_e)))
         if not elig: continue
-        best = max(sc for sc, _ in elig); gagnants = [ev for sc, ev in elig if sc == best]
-        if len(gagnants) == 1 and (best >= 1 or len(elig) == 1):
-            out[gagnants[0]['code']].append({'t': v['t'], 'u': v['u']})
+        best = max(sc for sc, _, _ in elig); gagnants = [(ev, r) for sc, ev, r in elig if sc == best]
+        # seule compétition possible ce jour-là: acceptée sans indice dans le titre, sauf une rencontre A/B/C (une vidéo sans rapport,
+        # comme un autre événement filmé le même jour, ne doit pas s'y accrocher)
+        if len(gagnants) == 1 and (best >= 1 or (len(elig) == 1 and not gagnants[0][1])):
+            out[gagnants[0][0]['code']].append({'t': v['t'], 'u': v['u']})
     return dict(out)
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -433,7 +479,7 @@ def lire_pdfs(a, evenements, lignes):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--hors-ligne', action='store_true')
     ap.add_argument('--cache', default=os.path.join(DATA, 'cache')); ap.add_argument('--modele', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'modele.html'))
-    ap.add_argument('--sortie', default=os.path.join(WEB, 'index.html')); ap.add_argument('--tout', action='store_true', help='toutes les compétitions, pas seulement Interrégional et Coupe Jeunesse')
+    ap.add_argument('--sortie', default=os.path.join(WEB, 'index.html')); ap.add_argument('--tout', action='store_true', help='toutes les compétitions, pas seulement le périmètre (Interrégional, Provincial, Coupe Jeunesse, Québécois 10-12 ans)')
     a = ap.parse_args()
     os.makedirs(a.cache, exist_ok=True)
     evenements, lignes, manquants = [], [], collections.defaultdict(int)
@@ -460,15 +506,20 @@ def main():
     if not a.tout:  # lire_lp lit toutes les compétitions de longue piste: on ne garde que le périmètre
         garde = {e['code'] for e in evenements if dans_perimetre(e['nom'], e['circuit'])}
         evenements = [e for e in evenements if e['code'] in garde]; lignes = [l for l in lignes if l[1] in garde]
-        if not evenements: sys.exit('aucune compétition du périmètre (Interrégional, Coupe Jeunesse, Québécois 10-12 ans) trouvée')
+        if not evenements: sys.exit('aucune compétition du périmètre (Interrégional, Provincial, Coupe Jeunesse, Québécois 10-12 ans) trouvée')
     if not evenements: sys.exit('aucune compétition trouvée')
     evenements.sort(key=lambda e: e['date'])
     for e in evenements: e['saison'] = saison(e['date'])
     patineurs = construire(lignes)
-    videos = associer(evenements, lire_videos(a.cache, a.hors_ligne))
+    vues = lire_videos(a.cache, a.hors_ligne)
+    videos = associer(evenements, vues)
     if os.path.exists(os.path.join(DATA, 'videos_manuels.json')):  # {"2611cj": [{"t": "Titre", "u": "https://youtu.be/..."}]}
         videos.update(json.load(open(os.path.join(DATA, 'videos_manuels.json'), encoding='utf-8')))
-    for e in evenements: e.pop('fin_plus1'); e.pop('debut'); e.pop('fin')
+    ajouter_jours(videos, evenements, {v['u']: v['d'] for v in vues})
+    for e in evenements:
+        e['circ'] = circuit_de(e['nom'], e['circuit'])
+        e.pop('fin_plus1'); e.pop('debut')
+        if e['fin'] == e['date']: e.pop('fin')   # `fin` seulement pour les compétitions de plusieurs jours (provinciales: deux jours)
     officiels = sorted({canon(CODES[c]) for c in OFFICIELS} | {canon(c) for c in CENTRES}, key=norm)
     chronos = json.load(open(os.path.join(DATA, 'chronos.json'), encoding='utf-8')) if os.path.exists(os.path.join(DATA, 'chronos.json')) else {}  # {id_video: {code_course: seconde}}, voir chronos.py
     data = {'saisons': sorted({e['saison'] for e in evenements}, reverse=True), 'events': evenements, 'videos': videos, 'chronos': chronos, 'skaters': patineurs,

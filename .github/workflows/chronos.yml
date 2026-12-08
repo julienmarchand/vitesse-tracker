@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       video:
-        description: "ID YouTube d'une vidéo à (re)traiter (vide = toutes les nouvelles vidéos courte piste)"
+        description: "ID YouTube d'une vidéo à (re)traiter (vide = toutes les nouvelles vidéos, courte et longue piste)"
         required: false
         default: ''
 concurrency: maj   # partagé avec la mise à jour quotidienne: pas de push simultanés

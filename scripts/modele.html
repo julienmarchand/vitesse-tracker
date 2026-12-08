@@ -18,7 +18,6 @@ input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(-
 select:focus-visible{outline:3px solid var(--ice);outline-offset:2px}select{padding:12px 14px;font:inherit;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:8px;width:100%}
 .row{display:grid;grid-template-columns:1fr 1.6fr;gap:10px}.row .q{grid-column:1/-1}@media(max-width:520px){.row{grid-template-columns:1fr}}
 label{display:block;font-size:.88rem;color:var(--mut);margin:0 0 4px}
-.tabs{display:flex;gap:8px;margin:14px 0 0}.tabs button{font:inherit;font-weight:600;padding:8px 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}.tabs button[aria-pressed=true]{background:var(--ice);border-color:var(--ice);color:#fff}
 .vids{margin-left:auto;display:flex;flex-direction:column;gap:2px;align-items:flex-end}
 #list{display:flex;flex-direction:column;margin-top:8px;max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 #list button{all:unset;cursor:pointer;padding:9px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
@@ -38,7 +37,8 @@ th,td{padding:8px 16px;text-align:left;white-space:nowrap;border-bottom:1px soli
 </style></head><body><main>
 <h1>Résultats des patineurs</h1>
 <p class="sub"><span id="nev"></span></p>
-<div class="row"><div><label for="saison">Saison</label><select id="saison"></select></div><div><label for="club">Club</label><select id="club"></select></div>
+<div class="row"><div><label for="saison">Saison</label><select id="saison"></select></div><div><label for="circuit">Circuit</label><select id="circuit"></select></div>
+<div class="q"><label for="club">Club</label><select id="club"></select></div>
 <div class="q"><label for="q">Patineur</label><input id="q" type="search" placeholder="Nom (ex. St-Hilaire)" autocomplete="off"></div></div>
 <div id="list" role="listbox" aria-label="Patineurs"></div>
 <section id="sk" aria-live="polite"></section>
@@ -52,14 +52,33 @@ const fd=d=>{const[y,m,j]=d.split("-");return `${+j} ${mois[m-1]} ${y}`};
 // Lien vers l'endroit exact de la course dans la vidéo (chronos.json, produit par chronos.py); null s'il n'y en a pas
 const ytId=u=>(u.match(/[?&]v=([\w-]{11})/)||[])[1];
 const lienCourse=(ev,code)=>{for(const x of DATA.videos[ev]||[]){const t=((DATA.chronos||{})[ytId(x.u)]||{})[code];if(t!=null)return x.u+(x.u.includes("?")?"&":"?")+"t="+t+"s"}return null};
+const fdr=e=>{if(!e.fin||e.fin===e.date)return fd(e.date);const[y,m,j]=e.date.split("-"),[y2,m2,j2]=e.fin.split("-");return m===m2&&y===y2?`${+j}-${+j2} ${mois[m-1]} ${y}`:`${fd(e.date)} – ${fd(e.fin)}`};
+// Compétition de deux jours: une vidéo par jour (triées par jour de tournage dans la collecte)
+const libVideo=(v,k)=>v.length<2?"Voir la vidéo":v.every(x=>x.j)&&new Set(v.map(x=>x.j)).size===v.length?`Vidéo, jour ${k+1}`:`Vidéo ${k+1}`;
 const secs=t=>t.split(":").reduce((a,b)=>a*60+parseFloat(b),0);
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const TYPES={CP:"Courte piste",LP:"Longue piste"};
-let cur=null,type="CP";
-const sv=s=>Object.keys(s.e).filter(c=>EV[c].saison===saison);
+let cur=null,circ="CP|";   // circ: « TYPE|circuit » (CP = courte piste, LP = longue piste); circuit vide = tous les circuits du type
+const inCirc=e=>{const[t,c]=circ.split("|");return e.type===t&&(!c||e.circ===c)};
+const sv=s=>Object.keys(s.e).filter(c=>EV[c].saison===saison&&inCirc(EV[c]));
 const nowSeason=(()=>{const d=new Date(),y=d.getFullYear()-(d.getMonth()<7?1:0);return y+"-"+(y+1)})();
 let saison=DATA.saisons.includes(nowSeason)?nowSeason:(DATA.saisons[0]||"");
 const clubsOf=s=>[...new Set(sv(s).map(c=>s.e[c].cl))];
+const ORDRE=["Interrégional","Provincial","Championnats québécois 10-12 ans","Coupe Jeunesse"];
+function fillCircuits(){
+  const evs=DATA.events.filter(e=>e.saison===saison),groupes=[];
+  ["CP","LP"].forEach(t=>{
+    const cs=[...new Set(evs.filter(e=>e.type===t).map(e=>e.circ))].sort((a,b)=>{const i=ORDRE.indexOf(a),j=ORDRE.indexOf(b);return(i<0?99:i)-(j<0?99:j)||a.localeCompare(b,"fr")});
+    if(!cs.length)return;
+    const n=c=>evs.filter(e=>e.type===t&&(!c||e.circ===c)).length,o=[];
+    if(cs.length>1)o.push([t+"|",`Tous les circuits (${n()})`]);
+    cs.forEach(c=>o.push([t+"|"+c,`${c} (${n(c)})`]));
+    groupes.push([TYPES[t],o]);
+  });
+  const valides=groupes.flatMap(g=>g[1].map(x=>x[0]));
+  if(!valides.includes(circ))circ=valides[0]||"CP|";
+  $("circuit").innerHTML=groupes.map(([g,o])=>`<optgroup label="${esc(g)}">${o.map(([v,l])=>`<option value="${esc(v)}"${v===circ?" selected":""}>${esc(l)}</option>`).join("")}</optgroup>`).join("");
+}
 function fillSeasons(){$("saison").innerHTML=DATA.saisons.map(x=>`<option${x===saison?" selected":""}>${x}</option>`).join("")}
 function fillClubs(){
   const prev=$("club").value,tous=new Set(DATA.skaters.flatMap(clubsOf)),of=new Set((DATA.clubs||[]).map(norm));
@@ -74,31 +93,29 @@ const lastEv=s=>{const c=sv(s).sort((a,b)=>EV[a].date.localeCompare(EV[b].date))
 function renderList(){
   const q=norm($("q").value.trim()),cl=$("club").value;
   const res=DATA.skaters.map((s,i)=>[s,i]).filter(([s])=>sv(s).length&&(!cl||clubsOf(s).includes(cl))&&(!q||norm(s.n).includes(q)));
-  $("nev").textContent=`${DATA.events.filter(e=>e.saison===saison).length} compétitions en ${saison}`;
+  {const n=DATA.events.filter(e=>e.saison===saison&&inCirc(e)).length;$("nev").textContent=`${n} compétition${n>1?"s":""} en ${saison}`}
   $("list").innerHTML=res.length?res.slice(0,80).map(([s,i])=>`<button data-i="${i}" role="option">${esc(s.n)}<span>${esc(lastEv(s).a)}${cl?"":" · "+esc(lastEv(s).cl)}</span></button>`).join("")+(res.length>80?`<div style="padding:10px 14px;color:var(--mut)">${res.length-80} autres: précisez la recherche.</div>`:""):'<div style="padding:12px 14px;color:var(--mut)">Aucun patineur trouvé pour cette saison. Changez de club ou de saison, ou vérifiez l’orthographe.</div>';
 }
-function show(i,t){
+function show(i){
   cur=i;const s=DATA.skaters[i];
-  const codes=ty=>sv(s).filter(c=>EV[c].type===ty).sort((a,b)=>EV[a].date.localeCompare(EV[b].date));
-  const avail=["CP","LP"].filter(ty=>codes(ty).length);
-  type=t&&avail.includes(t)?t:(avail.includes(type)?type:avail[0]);
-  const cs=codes(type),best={};
+  const cs=sv(s).sort((a,b)=>EV[a].date.localeCompare(EV[b].date)),best={};
   cs.forEach(c=>s.e[c].r.forEach(r=>{if(r[2]!=="Finale"||!r[4]||r[1].startsWith("Mass"))return;const x=secs(r[4]);if(!best[r[1]]||x<best[r[1]].t)best[r[1]]={t:x,v:r[4],c}}));
   const key=d=>[parseInt(d.replace(/\D/g,"")),d.startsWith("S")?1:0];
-  const pbs=Object.keys(best).sort((a,b)=>key(a)[0]-key(b)[0]||key(a)[1]-key(b)[1]).map(d=>`<div class="pb"><b>${best[d].v}</b><small>${esc(d)} · ${fd(EV[best[d].c].date)}</small></div>`).join("");
+  const pbs=Object.keys(best).sort((a,b)=>key(a)[0]-key(b)[0]||key(a)[1]-key(b)[1]).map(d=>`<div class="pb"><b>${best[d].v}</b><small>${esc(d)} · ${fdr(EV[best[d].c])}</small></div>`).join("");
   const cards=cs.map(c=>{
     const e=EV[c],d=s.e[c],v=DATA.videos[c]||[];
     const cat=d.cat?`${esc(d.cat[0])} : ${d.cat[1]}<sup>e</sup> au classement (${d.cat[2].toLocaleString("fr-CA")} pts)`:(d.k?`Catégorie ${esc(d.k)}`:"");
     const rows=d.r.map(r=>{const l=lienCourse(c,r[0]);return `<tr><td>${l?`<a class="play" href="${esc(l)}" target="_blank" rel="noopener" title="Voir cette course dans la vidéo" aria-label="Voir la course ${esc(r[0])} dans la vidéo">▶</a>`:""}${esc(r[1])}</td><td>${r[2]}</td><td class="${r[3]==1&&!r[6]?"r1":""}">${r[6]?'<span class="st">'+esc(r[6])+"</span>":r[3]}</td><td>${r[4]||'<span class="st">—</span>'}</td><td>${r[5]?r[5].toLocaleString("fr-CA"):""}</td></tr>`}).join("");
-    const vl=v.length?`<div class="vids">${v.map((x,k)=>`<a class="vid" href="${esc(x.u)}" target="_blank" rel="noopener" title="${esc(x.t)}">Voir la vidéo${v.length>1?" "+(k+1):""}</a>`).join("")}</div>`:'<span class="novid">Aucune vidéo</span>';
-    return `<article class="ev"><div class="evh"><div class="date">${fd(e.date)}</div><div><h3>${esc(e.nom)}</h3><p>${esc(e.circuit)}${cat?" · "+cat:""}</p></div>${vl}</div><div class="scroll"><table><thead><tr><th>Course</th><th>Manche</th><th>Rang</th><th>Temps</th><th>Points</th></tr></thead><tbody>${rows}</tbody></table></div></article>`}).join("");
-  const tabs=avail.length>1?`<div class="tabs" role="group" aria-label="Type de piste">${avail.map(ty=>`<button data-t="${ty}" aria-pressed="${ty===type}">${TYPES[ty]} (${codes(ty).length})</button>`).join("")}</div>`:"";
-  $("sk").innerHTML=`<h2>${esc(s.n)}</h2><p class="sub">${esc(clubsOf(s).join(" / "))} · ${esc(lastEv(s).a)} · ${saison} · ${TYPES[type].toLowerCase()}, ${cs.length} compétition${cs.length>1?"s":""}</p>${tabs}${pbs?`<div class="pbs">${pbs}</div>`:""}${cards}`;
+    const vl=v.length?`<div class="vids">${v.map((x,k)=>`<a class="vid" href="${esc(x.u)}" target="_blank" rel="noopener" title="${esc(x.t)}">${libVideo(v,k)}</a>`).join("")}</div>`:'<span class="novid">Aucune vidéo</span>';
+    return `<article class="ev"><div class="evh"><div class="date">${fdr(e)}</div><div><h3>${esc(e.nom)}</h3><p>${esc(e.circuit)}${cat?" · "+cat:""}</p></div>${vl}</div><div class="scroll"><table><thead><tr><th>Course</th><th>Manche</th><th>Rang</th><th>Temps</th><th>Points</th></tr></thead><tbody>${rows}</tbody></table></div></article>`}).join("");
+  const[ct,cc]=circ.split("|");
+  $("sk").innerHTML=`<h2>${esc(s.n)}</h2><p class="sub">${esc(clubsOf(s).join(" / "))} · ${esc(lastEv(s).a)} · ${saison} · ${esc(cc||TYPES[ct].toLowerCase())}, ${cs.length} compétition${cs.length>1?"s":""}</p>${pbs?`<div class="pbs">${pbs}</div>`:""}${cards}`;
 }
 $("q").addEventListener("input",renderList);$("club").addEventListener("change",()=>{renderList();$("sk").innerHTML=""});
-$("saison").addEventListener("change",e=>{saison=e.target.value;fillClubs();renderList();$("sk").innerHTML=""});
+$("saison").addEventListener("change",e=>{saison=e.target.value;fillCircuits();fillClubs();renderList();$("sk").innerHTML=""});
+$("circuit").addEventListener("change",e=>{circ=e.target.value;fillClubs();renderList();   // le patineur affiché reste affiché s'il a couru dans ce circuit
+  if(cur!=null&&sv(DATA.skaters[cur]).length)show(cur);else $("sk").innerHTML=""});
 $("list").addEventListener("click",e=>{const b=e.target.closest("button");if(b){show(+b.dataset.i);$("sk").scrollIntoView({behavior:"smooth"})}});
-$("sk").addEventListener("click",e=>{const b=e.target.closest("button[data-t]");if(b)show(cur,b.dataset.t)});
 if(!DATA.skaters.length)$("sk").innerHTML='<p class="sub">Aucune donnée. Ouvrez <b>index.html</b>, généré par <code>python3 collecte.py</code>, et non ce gabarit.</p>';
-fillSeasons();fillClubs();renderList();
+fillSeasons();fillCircuits();fillClubs();renderList();
 </script></body></html>
