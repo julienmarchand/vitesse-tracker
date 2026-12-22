@@ -406,14 +406,16 @@ def associer_galeries(evenements, galeries):
             if ok and g['u'] not in [x['u'] for x in out[ev['code']]]: out[ev['code']].append({'t': g['t'], 'u': g['u']})
     return {c: v for c, v in out.items() if v}
 
-def lire_section(nom, distances):
+def lire_section(nom, distances, q_et_f=False):
     """Courses montrées par une section de galerie, d'après son nom: « Dim; Semi finale 500m F » -> {'j': 0, 'd': ['500 m'],
-    'm': 'Demi-finale', 'x': 'F'}. `distances`: celles de la compétition. Champ absent = la section ne le précise pas.
+    'm': 'Demi-finale', 'x': 'F'}. `distances`: celles de la compétition. `q_et_f`: la galerie abrège les manches
+    (« 1500m Q », « 1500m F »), donc F y veut dire finale et non femmes. Champ absent = la section ne le précise pas.
     None si la section ne correspond à aucune course (podiums, ambiance, relais, photographe...)."""
     t = norm(nom); s = {}
     if re.search(r'relais|poursuite|podium|ambiance|apercu|choix|groupe \d', t): return None
     if re.match(r'sam(edi)?\b', t): s['j'] = 6   # jours comme en JavaScript: 0 = dimanche, 6 = samedi
     elif re.match(r'dim(anche)?\b', t): s['j'] = 0
+    if q_et_f: t = re.sub(r'\bq$', 'qualif', re.sub(r'\bf$', 'finale', t))
     if re.search(r'\bqual', t): s['m'] = 'Qualif.'
     elif re.search(r'\b(semi|demi)', t): s['m'] = 'Demi-finale'
     elif 'finale' in t: s['m'] = 'Finale'
@@ -439,9 +441,9 @@ def ajouter_sections(galeries, evenements, lignes):
         e = evs[code]; un_jour = e['debut'] == e['fin']; jour = date.fromisoformat(e['debut']).isoweekday() % 7
         for g in gs:
             if g['u'] not in connues: absentes.add(g['u']); continue
-            ss = []
+            ss, q_et_f = [], any(re.search(r'\bq$', norm(n)) for n in connues[g['u']])
             for nom, fin in connues[g['u']].items():
-                s = lire_section(nom, distances[code])
+                s = lire_section(nom, distances[code], q_et_f)
                 if not s or (un_jour and s.get('j', jour) != jour): continue   # galerie de deux rencontres, une par jour
                 if un_jour: s.pop('j', None)
                 ss.append({'n': nom, 'u': fin, **s})
