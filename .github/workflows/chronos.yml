@@ -13,6 +13,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
+      - name: Source joignable depuis cette machine?   # sinon, deux heures d'analyse pour une page refusée à la fin
+        id: source
+        run: |
+          curl -fsS --connect-timeout 10 --max-time 30 --retry 1 --retry-all-errors -o /dev/null https://resultatsendirect.org/gcpvsync/compes.json ||
+            { echo "::error::resultatsendirect.org est injoignable depuis cette machine de GitHub. Relancer: une autre sera utilisée."; exit 1; }
       # Le dépôt utilise le format d'objets SHA-256, que actions/checkout ne sait pas récupérer: checkout manuel.
       - run: |
           git init --object-format=sha256 .
@@ -39,16 +44,16 @@ jobs:
         run: |
           if [ -n "$VIDEO" ]; then python3 scripts/chronos.py "$VIDEO"; else python3 scripts/chronos.py --nouveaux; fi
       - run: python3 scripts/collecte.py   # régénère docs/index.html avec les liens ▶
-        if: always()
+        if: always() && steps.source.outcome == 'success'
       - name: Vérifier la page avant de la publier
         id: verification
-        if: always()
+        if: always() && steps.source.outcome == 'success'
         run: python3 scripts/verifier.py
       - run: |
           git config user.name "Julien Marchand" && git config user.email "julien@julienmarchand.com"
           git add docs/index.html data/videos_vus.json data/galeries.json data/chronos.json
           (git diff --cached --quiet || git commit -m "Départs des courses dans les vidéos") && (git push origin HEAD:"${{ github.ref_name }}" || (git pull --rebase origin "${{ github.ref_name }}" && git push origin HEAD:"${{ github.ref_name }}"))
-        if: always() && steps.verification.outcome == 'success'
+        if: always() && steps.source.outcome == 'success' && steps.verification.outcome == 'success'
   staging:
     needs: chronos
     if: ${{ !cancelled() }}   # une vidéo en erreur n'empêche pas de publier les autres
