@@ -5,7 +5,7 @@ Usage:  python3 scripts/mettre_a_jour.py                   résultats + départs
         python3 scripts/mettre_a_jour.py --sans-chronos    résultats seulement (aucune dépendance vidéo)
         python3 scripts/mettre_a_jour.py --video ID        (re)traite une seule vidéo YouTube
         python3 scripts/mettre_a_jour.py --publier         en plus: commit et push de la mise à jour
-Options:  --cookies chrome   cookies YouTube locaux, passés à chronos.py (ne sert pas dans le workflow GitHub)
+Options:  --cookies chrome   cookies YouTube locaux, passés à chronos.py (cette étape ne roule qu'en local: YouTube bloque GitHub)
           --tout             toutes les compétitions, pas seulement le périmètre
 
 Étapes:
