@@ -1,0 +1,65 @@
+name: Déploiement
+# Envoie le site sur l'hébergement Namecheap, par SSH. Chaque environnement GitHub (staging, production) contient ses secrets:
+# DEPLOY_HOST (serveur), DEPLOY_USER (utilisateur cPanel), DEPLOY_PATH (dossier du sous-domaine), DEPLOY_KEY (clé SSH privée).
+on:
+  push: {branches: [main]}   # chaque fusion va sur staging
+  workflow_dispatch:         # à la main: n'importe quelle branche, vers l'environnement choisi
+    inputs:
+      environnement:
+        description: "Où envoyer le site"
+        type: choice
+        options: [staging, production]
+        default: staging
+  workflow_call:             # après une mise à jour des résultats (un push fait par un workflow ne déclenche pas les autres)
+    inputs:
+      environnement: {type: string, default: staging}
+permissions: {contents: read}
+jobs:
+  deployer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ inputs.environnement || 'staging' }}
+    concurrency: deploiement-${{ inputs.environnement || 'staging' }}
+    env:
+      ADRESSE: ${{ inputs.environnement == 'production' && 'https://patinvitesse.julienmarchand.com' || 'https://patin-staging.julienmarchand.com' }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST || vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER || vars.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || vars.DEPLOY_PATH }}
+    steps:
+      - name: Secrets présents?
+        id: config
+        env: {DEPLOY_KEY: '${{ secrets.DEPLOY_KEY }}'}
+        run: |
+          for nom in DEPLOY_HOST DEPLOY_USER DEPLOY_PATH DEPLOY_KEY; do
+            if [ -z "${!nom}" ]; then echo "::warning::$nom est absent de l'environnement: rien n'est envoyé."; exit 0; fi
+          done
+          echo "pret=oui" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.config.outputs.pret
+        with: {ref: '${{ github.ref_name }}'}   # la branche à jour, y compris le commit que la mise à jour vient de faire
+      - name: Assembler le site (gabarit actuel + dernières données)
+        if: steps.config.outputs.pret
+        run: |
+          cp -r docs "$RUNNER_TEMP/site"
+          python3 scripts/verifier.py --essai "$RUNNER_TEMP/site/index.html"
+          if [ "$ADRESSE" != "https://patinvitesse.julienmarchand.com" ]; then
+            printf 'User-agent: *\nDisallow: /\n' > "$RUNNER_TEMP/site/robots.txt"   # staging hors des moteurs de recherche
+          fi
+      - name: Envoyer
+        if: steps.config.outputs.pret
+        env: {DEPLOY_KEY: '${{ secrets.DEPLOY_KEY }}'}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > ~/.ssh/deploiement)
+          # Pas de --delete: le dossier contient aussi des fichiers de cPanel (.htaccess, .well-known...)
+          rsync -rltz --chmod=D755,F644 --delay-updates \
+            -e "ssh -p 21098 -i $HOME/.ssh/deploiement -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20" \
+            "$RUNNER_TEMP/site/" "$DEPLOY_USER@$DEPLOY_HOST:${DEPLOY_PATH%/}/"
+      - name: Vérifier la page en ligne
+        if: steps.config.outputs.pret
+        run: |
+          curl -fsS --retry 5 --retry-delay 10 --retry-all-errors -H 'Cache-Control: no-cache' "$ADRESSE/" -o "$RUNNER_TEMP/en-ligne.html"
+          if ! cmp -s "$RUNNER_TEMP/en-ligne.html" "$RUNNER_TEMP/site/index.html"; then
+            echo "::error::$ADRESSE ne sert pas la page envoyée (DEPLOY_PATH est-il bien le dossier du sous-domaine?)"; exit 1
+          fi
+          echo "En ligne: $ADRESSE" | tee -a "$GITHUB_STEP_SUMMARY"

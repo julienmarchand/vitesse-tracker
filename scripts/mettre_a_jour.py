@@ -12,7 +12,8 @@ Options:  --cookies chrome   cookies YouTube locaux, passés à chronos.py (ne s
   1. collecte.py    télécharge les résultats et les vidéos, écrit docs/index.html
   2. chronos.py     repère le départ de chaque course dans les nouvelles vidéos (yt-dlp, ffmpeg, tesseract)
   3. collecte.py    intègre les départs (liens ▶) dans docs/index.html, à partir du cache de l'étape 1
-  4. git            (--publier seulement) commit et push de docs/ et data/
+  4. verifier.py    (--publier seulement) refuse une page qui a perdu des résultats (source en panne)
+  5. git            (--publier seulement) commit et push de docs/ et data/
 
 Si les outils vidéo manquent, l'étape 2 est sautée et le reste se fait quand même. Sans --publier, rien n'est commit.
 Aucune dépendance Python à installer. Exemple de sortie: python3 scripts/mettre_a_jour.py --publier
@@ -85,6 +86,8 @@ def main():
 
     code = 1 if echec_video else 0
     if a.publier:
+        if etape('Vérification de la page', 'verifier.py') != 0:
+            sys.exit('\nPage incomplète: rien n\'est publié. Relancer plus tard.')
         code = max(code, publier())
     if echec_video:
         print('\nTerminé avec des erreurs dans les vidéos (voir ci-dessus). Relancer une vidéo avec --video ID.')
