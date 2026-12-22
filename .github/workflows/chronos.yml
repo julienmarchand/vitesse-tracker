@@ -49,3 +49,9 @@ jobs:
           git add docs/index.html data/videos_vus.json data/chronos.json
           (git diff --cached --quiet || git commit -m "Départs des courses dans les vidéos") && (git push origin HEAD:"${{ github.ref_name }}" || (git pull --rebase origin "${{ github.ref_name }}" && git push origin HEAD:"${{ github.ref_name }}"))
         if: always() && steps.verification.outcome == 'success'
+  staging:
+    needs: chronos
+    if: ${{ !cancelled() }}   # une vidéo en erreur n'empêche pas de publier les autres
+    uses: ./.github/workflows/deployer.yml
+    with: {environnement: staging}
+    secrets: inherit
