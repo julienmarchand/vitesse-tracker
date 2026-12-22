@@ -18,9 +18,8 @@ select:focus-visible{outline:3px solid var(--ice);outline-offset:2px}select{padd
 label{display:block;font-size:.88rem;font-weight:600;color:var(--grey);margin:0 0 4px}
 .vids{margin-left:auto;display:flex;flex-direction:column;gap:2px;align-items:flex-end}
 #list{display:flex;flex-direction:column;margin-top:8px;max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:var(--sh)}
-#list button{all:unset;cursor:pointer;padding:9px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
-#list button:hover{background:var(--chip)}#list span{color:var(--mut);font-size:.9rem}
-#sk{margin-top:28px}#sk h2{font-size:2rem;font-weight:800;color:var(--ice);letter-spacing:-.01em}
+#list a{color:inherit;text-decoration:none;padding:9px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px}
+#list a:hover{background:var(--chip)}#list span{color:var(--mut);font-size:.9rem}
 .pbs{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
 .pb{background:var(--chip);border-radius:12px;padding:8px 14px}.pb b{color:var(--ice);font-size:1.25rem;font-weight:700;display:block}.pb small{color:var(--mut)}
 .ev{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);margin-top:14px;overflow:hidden}
@@ -53,6 +52,22 @@ th,td{padding:8px 16px;text-align:left;white-space:nowrap;border-bottom:1px soli
 .crs td small,.tab td small{display:block;color:var(--mut)}td a.pat{color:inherit}.moi td{background:#fff8e6}.moi .nom{font-weight:700}
 .tab{border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);margin-top:14px}.tab td:nth-child(2){white-space:normal;width:60%}
 @media(max-width:520px){.tab th,.tab td{padding:8px 10px}.onglets button{padding:10px}}
+/* Page de profil d'un patineur */
+#page h1:focus{outline:none}#page h2{font-size:1.35rem;font-weight:700;color:var(--ice);margin:28px 0 0}
+.banner .retour{color:#fff;font-size:.9rem;margin-bottom:8px}
+.pfiltres{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:flex-end}.pfiltres select{width:auto;min-width:200px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;box-shadow:var(--sh)}
+.seg button{all:unset;cursor:pointer;padding:12px 16px;color:var(--grey)}.seg button+button{border-left:1px solid var(--line)}.seg button[aria-pressed=true]{background:var(--ice);color:#fff;font-weight:600}
+.seg button:focus-visible{outline:3px solid var(--ice);outline-offset:-3px;box-shadow:inset 0 0 0 5px #fff}
+.leg{display:flex;flex-wrap:wrap;gap:4px 18px;list-style:none;margin:8px 0 0;padding:0;font-size:.85rem;color:var(--grey)}.leg svg{vertical-align:-2px;margin-right:6px}
+.graphes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;margin-top:12px}
+.graphe{position:relative;margin:0;min-width:0;border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);padding:12px 12px 6px}
+.graphe h3{margin:0;font-size:1.05rem;font-weight:700}.graphe p{margin:0;color:var(--mut);font-size:.85rem}.graphe p b{color:var(--ink)}
+.graphe svg{display:block;width:100%;touch-action:pan-y;margin-top:4px}.graphe svg:focus-visible{outline:3px solid var(--ice);outline-offset:2px;border-radius:4px}
+.graphe text{font-size:12px;fill:var(--mut);font-variant-numeric:tabular-nums}.graphe text.rec{fill:var(--ink);font-weight:700;stroke:#fff;stroke-width:4px;paint-order:stroke}
+.bulle{position:absolute;z-index:2;pointer-events:none;width:max-content;max-width:230px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 16px rgba(16,24,40,.16);padding:8px 10px;font-size:.82rem;line-height:1.35}
+.bulle div{color:var(--mut)}.bulle b{color:var(--ink);font-size:.95rem;font-variant-numeric:tabular-nums}
+@media(max-width:520px){.banner{padding:14px 18px 18px}#page h1{font-size:1.6rem}}
 </style></head><body><main>
 <div id="accueil">
 <header class="banner"><p class="sub"><span id="nev"></span></p>
@@ -61,8 +76,7 @@ th,td{padding:8px 16px;text-align:left;white-space:nowrap;border-bottom:1px soli
 <div class="q"><label for="club">Club</label><select id="club"></select></div>
 <div class="q"><label for="q">Patineur</label><input id="q" type="search" placeholder="Nom (ex. St-Hilaire)" autocomplete="off"></div></div>
 <details id="comps"><summary></summary><ul></ul></details>
-<div id="list" role="listbox" aria-label="Patineurs"></div>
-<section id="sk" aria-live="polite"></section>
+<div id="list" role="navigation" aria-label="Patineurs"></div>
 </div>
 <section id="page" hidden></section>
 </main>
@@ -81,7 +95,7 @@ const libVideo=(v,k)=>v.length<2?"Voir la vidéo":v.every(x=>x.j)&&new Set(v.map
 const secs=t=>t.split(":").reduce((a,b)=>a*60+parseFloat(b),0);
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const TYPES={CP:"Courte piste",LP:"Longue piste"};
-let cur=null,circ="CP|";   // circ: « TYPE|circuit » (CP = courte piste, LP = longue piste); circuit vide = tous les circuits du type
+let circ="CP|";   // circ: « TYPE|circuit » (CP = courte piste, LP = longue piste); circuit vide = tous les circuits du type
 const inCirc=e=>{const[t,c]=circ.split("|");return e.type===t&&(!c||e.circ===c)};
 const sv=s=>Object.keys(s.e).filter(c=>EV[c].saison===saison&&inCirc(EV[c]));
 const nowSeason=(()=>{const d=new Date(),y=d.getFullYear()-(d.getMonth()<7?1:0);return y+"-"+(y+1)})();
@@ -118,29 +132,20 @@ function renderList(){
   const res=DATA.skaters.map((s,i)=>[s,i]).filter(([s])=>sv(s).length&&(!cl||clubsOf(s).includes(cl))&&(!q||norm(s.n).includes(q)));
   {const n=DATA.events.filter(e=>e.saison===saison&&inCirc(e)).length;$("nev").textContent=`${n} compétition${n>1?"s":""} en ${saison}`}
   renderComps();
-  $("list").innerHTML=res.length?res.slice(0,80).map(([s,i])=>`<button data-i="${i}" role="option">${esc(s.n)}<span>${esc(lastEv(s).a)}${cl?"":" · "+esc(lastEv(s).cl)}</span></button>`).join("")+(res.length>80?`<div style="padding:10px 14px;color:var(--mut)">${res.length-80} autres: précisez la recherche.</div>`:""):'<div style="padding:12px 14px;color:var(--mut)">Aucun patineur trouvé pour cette saison. Changez de club ou de saison, ou vérifiez l’orthographe.</div>';
+  $("list").innerHTML=res.length?res.slice(0,80).map(([s,i])=>`<a href="${lienPatineur(i)}">${esc(s.n)}<span>${esc(lastEv(s).a)}${cl?"":" · "+esc(lastEv(s).cl)}</span></a>`).join("")+(res.length>80?`<div style="padding:10px 14px;color:var(--mut)">${res.length-80} autres: précisez la recherche.</div>`:""):'<div style="padding:12px 14px;color:var(--mut)">Aucun patineur trouvé pour cette saison. Changez de club ou de saison, ou vérifiez l’orthographe.</div>';
 }
-function show(i){
-  cur=i;const s=DATA.skaters[i];
-  const cs=sv(s).sort((a,b)=>EV[a].date.localeCompare(EV[b].date)),best={};
-  cs.forEach(c=>s.e[c].r.forEach(r=>{if(r[2]!=="Finale"||!r[4]||r[1].startsWith("Mass"))return;const x=secs(r[4]);if(!best[r[1]]||x<best[r[1]].t)best[r[1]]={t:x,v:r[4],c}}));
-  const key=d=>[parseInt(d.replace(/\D/g,"")),d.startsWith("S")?1:0];
-  const pbs=Object.keys(best).sort((a,b)=>key(a)[0]-key(b)[0]||key(a)[1]-key(b)[1]).map(d=>`<div class="pb"><b>${best[d].v}</b><small>${esc(d)} · ${fdr(EV[best[d].c])}</small></div>`).join("");
-  const cards=cs.map(c=>{
-    const e=EV[c],d=s.e[c],v=DATA.videos[c]||[];
-    const cat=d.cat?`${esc(d.cat[0])} : ${d.cat[1]}<sup>e</sup> au classement (${d.cat[2].toLocaleString("fr-CA")} pts)`:(d.k?`Catégorie ${esc(d.k)}`:"");
-    const rows=d.r.map(r=>{const l=lienCourse(c,r[0]);return `<tr><td>${l?`<a class="play" href="${esc(l)}" target="_blank" rel="noopener" title="Voir cette course dans la vidéo" aria-label="Voir la course ${esc(r[0])} dans la vidéo">▶</a>`:""}${esc(r[1])}</td><td>${r[2]}</td><td class="${r[3]==1&&!r[6]?"r1":""}">${r[6]?'<span class="st">'+esc(r[6])+"</span>":r[3]}</td><td>${r[4]||'<span class="st">—</span>'}</td><td>${r[5]?r[5].toLocaleString("fr-CA"):""}</td></tr>`}).join("");
-    const vl=v.length?`<div class="vids">${v.map((x,k)=>`<a class="vid" href="${esc(x.u)}" target="_blank" rel="noopener" title="${esc(x.t)}">${libVideo(v,k)}</a>`).join("")}</div>`:'<span class="novid">Aucune vidéo</span>';
-    return `<article class="ev"><div class="evh"><div class="date">${fdr(e)}</div><div><h3><a href="${lienComp(c)}">${esc(e.nom)}</a></h3><p>${esc(e.circuit)}${cat?" · "+cat:""}</p></div>${vl}</div><div class="scroll"><table><thead><tr><th>Course</th><th>Manche</th><th>Rang</th><th>Temps</th><th>Points</th></tr></thead><tbody>${rows}</tbody></table></div></article>`}).join("");
-  const[ct,cc]=circ.split("|");
-  $("sk").innerHTML=`<h2>${esc(s.n)}</h2><p class="sub">${esc(clubsOf(s).join(" / "))} · ${esc(lastEv(s).a)} · ${saison} · ${esc(cc||TYPES[ct].toLowerCase())}, ${cs.length} compétition${cs.length>1?"s":""}</p>${pbs?`<div class="pbs">${pbs}</div>`:""}${cards}`;
+// Une compétition d'un patineur: en-tête, vidéos et tableau de ses courses
+function carte(s,c){
+  const e=EV[c],d=s.e[c],v=DATA.videos[c]||[];
+  const cat=d.cat?`${esc(d.cat[0])} : ${d.cat[1]}<sup>e</sup> au classement (${d.cat[2].toLocaleString("fr-CA")} pts)`:(d.k?`Catégorie ${esc(d.k)}`:"");
+  const rows=d.r.map(r=>{const l=lienCourse(c,r[0]);return `<tr><td>${l?`<a class="play" href="${esc(l)}" target="_blank" rel="noopener" title="Voir cette course dans la vidéo" aria-label="Voir la course ${esc(r[0])} dans la vidéo">▶</a>`:""}${esc(r[1])}</td><td>${r[2]}</td><td class="${r[3]==1&&!r[6]?"r1":""}">${r[6]?'<span class="st">'+esc(r[6])+"</span>":r[3]}</td><td>${r[4]||'<span class="st">—</span>'}</td><td>${r[5]?r[5].toLocaleString("fr-CA"):""}</td></tr>`}).join("");
+  const vl=v.length?`<div class="vids">${v.map((x,k)=>`<a class="vid" href="${esc(x.u)}" target="_blank" rel="noopener" title="${esc(x.t)}">${libVideo(v,k)}</a>`).join("")}</div>`:'<span class="novid">Aucune vidéo</span>';
+  return `<article class="ev"><div class="evh"><div class="date">${fdr(e)}</div><div><h3><a href="${lienComp(c)}">${esc(e.nom)}</a></h3><p>${esc(e.circuit)}${cat?" · "+cat:""}</p></div>${vl}</div><div class="scroll"><table><thead><tr><th>Course</th><th>Manche</th><th>Rang</th><th>Temps</th><th>Points</th></tr></thead><tbody>${rows}</tbody></table></div></article>`
 }
-$("q").addEventListener("input",renderList);$("club").addEventListener("change",()=>{renderList();$("sk").innerHTML=""});
-$("saison").addEventListener("change",e=>{saison=e.target.value;fillCircuits();fillClubs();renderList();$("sk").innerHTML=""});
-$("circuit").addEventListener("change",e=>{circ=e.target.value;fillClubs();renderList();   // le patineur affiché reste affiché s'il a couru dans ce circuit
-  if(cur!=null&&sv(DATA.skaters[cur]).length)show(cur);else $("sk").innerHTML=""});
-$("list").addEventListener("click",e=>{const b=e.target.closest("button");if(b){show(+b.dataset.i);$("sk").scrollIntoView({behavior:"smooth"})}});
-if(!DATA.skaters.length)$("sk").innerHTML='<p class="sub">Aucune donnée. Ouvrez <b>index.html</b>, généré par <code>python3 collecte.py</code>, et non ce gabarit.</p>';
+$("q").addEventListener("input",renderList);$("club").addEventListener("change",()=>{renderList()});
+$("saison").addEventListener("change",e=>{saison=e.target.value;fillCircuits();fillClubs();renderList()});
+$("circuit").addEventListener("change",e=>{circ=e.target.value;fillClubs();renderList()});
+if(!DATA.skaters.length)$("accueil").insertAdjacentHTML("beforeend",'<p class="note">Aucune donnée. Ouvrez <b>index.html</b>, généré par <code>python3 collecte.py</code>, et non ce gabarit.</p>');
 // ---- Pages (#route/identifiant) ----
 // Chaque route remplit #page à partir de l'identifiant et renvoie le titre de la page, ou null si l'identifiant est inconnu.
 const ROUTES={},TITRE=document.title;
@@ -148,11 +153,12 @@ let yAccueil=0;
 function route(){
   let[,nom,id]=location.hash.match(/^#([a-z]+)\/(.+)$/)||[];
   try{id=id&&decodeURIComponent(id)}catch{id=null}
+  const retour=$("accueil").hidden;
+  if(!retour)yAccueil=scrollY;
+  $("page").hidden=false;   // visible avant le rendu: les graphiques mesurent leur largeur
   const titre=id&&Object.hasOwn(ROUTES,nom)?ROUTES[nom](id):null;
-  if(titre&&!$("accueil").hidden)yAccueil=scrollY;
-  const retour=!titre&&$("accueil").hidden;
   $("accueil").hidden=!!titre;$("page").hidden=!titre;document.title=titre||TITRE;
-  if(titre)scrollTo(0,0);else if(retour)scrollTo(0,yAccueil);
+  if(titre){scrollTo(0,0);const h1=$("page").querySelector("h1");h1.tabIndex=-1;h1.focus({preventScroll:true})}else if(retour)scrollTo(0,yAccueil);
 }
 addEventListener("hashchange",route);
 
@@ -160,7 +166,8 @@ addEventListener("hashchange",route);
 const lienComp=code=>"#competition/"+encodeURIComponent(code);
 // Adresse du profil: nom sans accents ni ponctuation, suivi de -2, -3... pour les homonymes
 const SLUGS=(()=>{const vus={};return DATA.skaters.map(s=>{const b=norm(s.n).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,""),n=vus[b]=(vus[b]||0)+1;return n>1?b+"-"+n:b})})();
-const nomPatineur=p=>ROUTES.patineur&&SLUGS[p.i]?`<a class="pat" href="#patineur/${SLUGS[p.i]}">${esc(p.n)}</a>`:esc(p.n||"Nom inconnu");
+const lienPatineur=i=>"#patineur/"+SLUGS[i];
+const nomPatineur=p=>SLUGS[p.i]?`<a class="pat" href="${lienPatineur(p.i)}">${esc(p.n)}</a>`:esc(p.n||"Nom inconnu");
 // La date est affichée à part: on l'enlève du nom. « 2026-03-29 Résultats par temps » ne dit rien de plus que le circuit.
 const RE_DATE=/[,\s]*\b\d{1,2}(?:er)?(?:\s*[-–]\s*\d{1,2}(?:er)?)?\s+(?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)\s+\d{4}/i;
 const nomComp=e=>{const n=e.nom.replace(/^\d{4}-\d{2}-\d{2}\s*/,"").replace(/^r[ée]sultats?\s*/i,"").replace(/\s+TOTAL$/,"").replace(RE_DATE,"").trim();return!n||/^par temps$/i.test(n)?e.circ:n};
@@ -221,7 +228,7 @@ function vueCourses(){
     return `<article class="crs"><h4><span>Course ${esc(c)}</span>${l?`<a href="${esc(l)}" target="_blank" rel="noopener" aria-label="Voir la course ${esc(c)} dans la vidéo">▶ Vidéo</a>`:""}</h4><table><tbody>${[...comp.courses[c].l].sort((x,y)=>!!x.r[6]-!!y.r[6]||x.r[3]-y.r[3]).map(({p,r})=>`<tr${comp.club&&p.d.cl===comp.club?' class="moi"':""}><td class="${r[3]==1&&!r[6]?"r1":""}">${r[6]?`<span class="st">${esc(r[6])}</span>`:r[3]}</td><td>${nomClub(p)}</td><td>${r[4]||'<span class="st">—</span>'}</td></tr>`).join("")}</tbody></table></article>`}).join("")}</div>`).join("");
   return h&&(liens?'<p class="note">▶ ouvre la vidéo au départ de la course.</p>':"")+h;
 }
-// Meilleur temps de chaque patineur par distance, en finale comme sur la fiche du patineur. Le rang est calculé avant le filtre de club.
+// Meilleur temps de chaque patineur par distance, en finale seulement (la fiche du patineur compte toutes les manches). Le rang est calculé avant le filtre de club.
 function vueTemps(){
   const h=comp.dists.filter(d=>!comp.dist||d===comp.dist).map(d=>{
     const l=comp.ps.filter(p=>!comp.groupe||p.g===comp.groupe).map(p=>{
@@ -246,6 +253,104 @@ function renderComps(){
   $("comps").querySelector("summary").textContent=l.length>1?`Voir les ${l.length} compétitions`:"Voir la compétition";
   $("comps").querySelector("ul").innerHTML=l.map(e=>`<li><a href="${lienComp(e.code)}">${esc(nomComp(e))}<span>${fdr(e)}</span></a></li>`).join("");
 }
+
+// ---- Page de profil d'un patineur ----
+let prof=null;   // {i: patineur, t: "CP"|"LP", s: saison ou "" (toutes)}. Courte et longue piste ne sont jamais mélangées.
+ROUTES.patineur=slug=>{
+  const i=SLUGS.indexOf(slug);if(i<0)return null;
+  const s=DATA.skaters[i],types=typesDe(s),t=circ.slice(0,2);
+  prof={i,t:types.includes(t)?t:types[0],s:""};
+  renderProfil();return s.n;
+};
+const typesDe=s=>["CP","LP"].filter(t=>Object.keys(s.e).some(c=>EV[c].type===t));
+const parDate=(a,b)=>EV[a].date.localeCompare(EV[b].date);
+// {distance: [{c: compétition, x: secondes, v: temps affiché, tour}]}, par date. Départs groupés exclus: temps tactiques.
+function tempsParDistance(s,cs){
+  const o={};
+  cs.forEach(c=>s.e[c].r.forEach(r=>{if(!r[4]||r[6]||r[1].startsWith("Mass"))return;const x=secs(r[4]);if(plausible(r[1],r[4]))(o[r[1]]=o[r[1]]||[]).push({c,x,v:r[4],tour:r[2]})}));
+  const cle=d=>parseInt(d.replace(/\D/g,""))*2+(d.startsWith("S")?1:0);
+  return Object.keys(o).sort((a,b)=>cle(a)-cle(b)).map(d=>[d,o[d]]);
+}
+const meilleur=ps=>ps.reduce((a,b)=>b.x<a.x?b:a);
+function renderProfil(){
+  const s=DATA.skaters[prof.i],toutes=Object.keys(s.e).sort(parDate),der=s.e[toutes[toutes.length-1]],types=typesDe(s);
+  const duType=toutes.filter(c=>EV[c].type===prof.t),saisons=[...new Set(duType.map(c=>EV[c].saison))].reverse();
+  if(!saisons.includes(prof.s))prof.s="";
+  const cs=duType.filter(c=>!prof.s||EV[c].saison===prof.s),ds=tempsParDistance(s,cs),n=cs.length;
+  const clubs=[...new Set(toutes.map(c=>s.e[c].cl))].reverse();
+  const seuls=ds.filter(([,ps])=>new Set(ps.map(p=>p.c)).size<2).map(([d])=>d),traces=ds.filter(([d])=>!seuls.includes(d));
+  const pbs=ds.map(([d,ps])=>{const m=meilleur(ps);return `<div class="pb"><b>${m.v}</b><small>${esc(d)} · ${fdr(EV[m.c])}</small></div>`}).join("");
+  $("page").innerHTML=`<header class="banner"><a class="retour" href="#">← Tous les patineurs</a><h1>${esc(s.n)}</h1>
+<p class="infos">${[clubs[0]+(clubs.length>1?` (avant : ${clubs.slice(1).join(", ")})`:""),der.a].filter(Boolean).map(esc).join(" · ")}</p></header>
+<div class="pfiltres">${types.length>1?`<div class="seg" role="group" aria-label="Type de piste">${types.map(t=>`<button type="button" data-t="${t}" aria-pressed="${t===prof.t}">${TYPES[t]}</button>`).join("")}</div>`:""}
+<div><label for="psaison">Saison</label><select id="psaison"><option value="">Toutes les saisons</option>${saisons.map(x=>`<option${x===prof.s?" selected":""}>${x}</option>`).join("")}</select></div></div>
+<p class="note">${TYPES[prof.t]}, ${n} compétition${n>1?"s":""}</p>
+${pbs?`<h2>Meilleurs temps</h2><div class="pbs">${pbs}</div>`:""}
+${ds.length?`<h2>Évolution des temps</h2>`:""}${traces.length?`<p class="note">Plus le point est bas, plus le temps est rapide.</p>
+<ul class="leg"><li><svg width="22" height="12" aria-hidden="true"><path d="M0 6H22" stroke="#0062a6" stroke-width="2"/><circle cx="11" cy="6" r="4" fill="#0062a6"/></svg>Meilleur temps de la compétition</li><li><svg width="10" height="12" aria-hidden="true"><circle cx="5" cy="6" r="4" fill="#e61837"/></svg>Meilleur temps de la période</li><li><svg width="10" height="12" aria-hidden="true"><circle cx="5" cy="6" r="4" fill="#8db9da"/></svg>Autre course</li></ul>
+<div class="graphes">${traces.map(([d],k)=>`<figure class="graphe" data-k="${k}"></figure>`).join("")}</div>`:""}
+${seuls.length?`<p class="note">Une seule compétition avec un temps, donc pas de graphique : ${seuls.map(esc).join(", ")}.</p>`:""}
+${saisons.filter(x=>!prof.s||x===prof.s).map(x=>`<h2>Compétitions ${x}</h2>${cs.filter(c=>EV[c].saison===x).reverse().map(c=>carte(s,c)).join("")}`).join("")}`;
+  prof.traces=traces;dessiner();
+}
+function dessiner(){
+  const jours=prof.traces.flatMap(([,ps])=>ps.map(p=>jour(EV[p.c].date)));
+  if(jours.length)document.querySelectorAll("#page .graphe").forEach(f=>graphe(f,...prof.traces[+f.dataset.k],Math.min(...jours),Math.max(...jours)));
+}
+const jour=d=>Date.parse(d+"T00:00:00Z")/864e5;
+const quantile=(a,q)=>{const p=(a.length-1)*q,i=Math.floor(p);return a[i]+((a[i+1]??a[i])-a[i])*(p-i)};
+const ftemps=(x,dec)=>{const m=Math.floor(x/60),r=(x-m*60).toFixed(dec);return m?m+":"+r.padStart(dec?3+dec:2,"0"):r};
+// Temps d'une distance selon la date. j0 et j1 (premier et dernier jour) sont communs à tous les graphiques, pour les comparer.
+function graphe(fig,dist,ps,j0,j1){
+  const W=fig.clientWidth-24,H=210,g=44,dr=14,ha=20,ba=26,rec=meilleur(ps);
+  const comps=[...new Set(ps.map(p=>p.c))].map(c=>{const l=ps.filter(p=>p.c===c);return{c,l,m:meilleur(l),j:jour(EV[c].date)}});
+  // Une chute peut doubler un temps: ces courses sont marquées ▲ au bord du graphique plutôt que d'écraser toute l'échelle
+  const tri=ps.map(p=>p.x).sort((a,b)=>a-b),q3=quantile(tri,.75),cap=q3+2*Math.max(q3-quantile(tri,.25),q3*.02),hors=p=>p.x>cap;
+  const vus=tri.filter(x=>x<=cap),amp=Math.max(vus[vus.length-1]-vus[0],1),bas=vus[0]-amp*.14,haut=vus[vus.length-1]+amp*.1;
+  const marge=Math.max((j1-j0)*.04,3),X=j=>g+(j-j0+marge)/(j1-j0+2*marge)*(W-g-dr),Y=x=>ha+(haut-x)/(haut-bas)*(H-ha-ba);
+  const pas=[.2,.5,1,2,5,10,15,30,60].find(k=>(haut-bas)/k<=5)||120;
+  let o="";
+  for(let k=Math.ceil(bas/pas);k*pas<=haut;k++){const y=Y(k*pas).toFixed(1);o+=`<path d="M${g} ${y}H${W-dr}" stroke="#e6e9ee"/><text x="${g-6}" y="${+y+4}" text-anchor="end">${ftemps(k*pas,pas<1?1:0)}</text>`}
+  // Axe des dates: saisons si la période en couvre plusieurs, sinon mois
+  const an=j=>{const d=new Date(j*864e5);return d.getUTCFullYear()-(d.getUTCMonth()<7?1:0)},a0=an(j0),a1=an(j1),gauche=X(j0-marge),droite=X(j1+marge);
+  if(a1>a0)for(let a=a0;a<=a1;a++){
+    const x0=Math.max(gauche,X(jour(a+"-08-01"))),x1=Math.min(droite,X(jour(a+1+"-08-01")));
+    if(a>a0)o+=`<path d="M${x0.toFixed(1)} ${ha-8}V${H-ba}" stroke="#cfd6de"/>`;
+    const l=x1-x0>=66?`${a}-${a+1}`:x1-x0>=38?`${a%100}-${(a+1)%100}`:"";
+    if(l)o+=`<text x="${((x0+x1)/2).toFixed(1)}" y="${H-8}" text-anchor="middle">${l}</text>`;
+  }else{
+    let fin=-99;
+    for(let k=7;k<19;k++){const x=X(Date.UTC(a0,k,1)/864e5);if(x<gauche||x>droite-12||x-fin<44)continue;fin=x;o+=`<path d="M${x.toFixed(1)} ${H-ba}v4" stroke="#cfd6de"/><text x="${x.toFixed(1)}" y="${H-8}" text-anchor="middle">${mois[k%12]}</text>`}
+    if(fin<0)o+=`<text x="${((gauche+droite)/2).toFixed(1)}" y="${H-8}" text-anchor="middle">${esc(fd(EV[rec.c].date))}</text>`;
+  }
+  o+=`<path class="vise" d="" stroke="#5f6f7d"/>`;
+  const ligne=comps.filter(k=>!hors(k.m)).map(k=>X(k.j).toFixed(1)+" "+Y(k.m.x).toFixed(1));
+  o+=`<path d="M${ligne.join("L")}" fill="none" stroke="#0062a6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const pt=(k,p)=>{const x=X(k.j),coul=p===rec?"#e61837":p===k.m?"#0062a6":"#8db9da";
+    return hors(p)?`<path d="M${x-5} ${ha-6}h10l-5 -9z" fill="${coul}"/>`:`<circle cx="${x.toFixed(1)}" cy="${Y(p.x).toFixed(1)}" r="${p===rec?5:4}" fill="${coul}" stroke="#fff" stroke-width="2" paint-order="stroke"/>`};
+  comps.forEach(k=>k.l.filter(p=>p!==k.m).forEach(p=>o+=pt(k,p)));
+  comps.filter(k=>k.m!==rec).forEach(k=>o+=pt(k,k.m));
+  const kr=comps.find(k=>k.m===rec),xr=X(kr.j);o+=pt(kr,rec)+`<text class="rec" x="${Math.min(Math.max(xr,g+22),W-dr-14).toFixed(1)}" y="${(Y(rec.x)+18).toFixed(1)}" text-anchor="middle">${rec.v}</text>`;
+  const gain=comps[0].m.x-rec.x,nh=ps.filter(hors).length;
+  fig.innerHTML=`<h3>${esc(dist)}</h3><p>${gain>0?`<b>${gain.toFixed(2)} s</b> de mieux qu’à la première compétition (${comps[0].m.v})`:"Meilleur temps à la première compétition"}</p>
+<svg height="${H}" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${esc(dist)}, ${comps.length} compétitions, meilleur temps ${rec.v} le ${esc(fdr(EV[rec.c]))}. Flèches gauche et droite pour parcourir.">${o}</svg>${nh?`<p>▲ ${nh} temps beaucoup plus lent${nh>1?"s":""}, hors échelle</p>`:""}<div class="bulle" role="status" hidden></div>`;
+  const svg=fig.querySelector("svg"),bulle=fig.querySelector(".bulle"),vise=fig.querySelector(".vise");let sel=-1;
+  const cacher=()=>{sel=-1;bulle.hidden=true;vise.setAttribute("d","")};
+  const montrer=k=>{
+    if(k===sel)return;sel=k;const q=comps[k],x=X(q.j);
+    vise.setAttribute("d",`M${x} ${ha-8}V${H-ba}`);
+    bulle.innerHTML=[...q.l].sort((a,b)=>a.x-b.x).map(p=>`<div><b>${p.v}</b> ${esc(p.tour)}${p===rec?" · meilleur temps":""}</div>`).join("")+`<div>${esc(EV[q.c].nom)}</div><div>${fdr(EV[q.c])}</div>`;
+    bulle.hidden=false;const l=bulle.offsetWidth,gx=x+12;
+    bulle.style.left=Math.max(4,gx+12+l>fig.clientWidth?gx-l-12:gx+12)+"px";bulle.style.top=svg.getBoundingClientRect().bottom-fig.getBoundingClientRect().top-4+"px";
+  };
+  const viser=e=>{const x=e.clientX-svg.getBoundingClientRect().left;let b=0;comps.forEach((k,i)=>{if(Math.abs(X(k.j)-x)<Math.abs(X(comps[b].j)-x))b=i});montrer(b)};
+  svg.addEventListener("pointermove",viser);svg.addEventListener("pointerdown",viser);
+  svg.addEventListener("pointerleave",e=>{if(e.pointerType==="mouse")cacher()});svg.addEventListener("blur",cacher);
+  svg.addEventListener("keydown",e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(d){e.preventDefault();montrer(sel<0?(d>0?0:comps.length-1):Math.min(Math.max(sel+d,0),comps.length-1))}else if(e.key==="Escape")cacher()});
+}
+$("page").addEventListener("click",e=>{const b=e.target.closest(".seg button");if(b){prof.t=b.dataset.t;renderProfil();$("page").querySelector(`[data-t="${prof.t}"]`).focus()}});
+$("page").addEventListener("change",e=>{if(e.target.id==="psaison"){prof.s=e.target.value;renderProfil();$("psaison").focus()}});
+let largeur=innerWidth;addEventListener("resize",()=>{if(innerWidth!==largeur){largeur=innerWidth;if($("page").querySelector(".graphe"))dessiner()}});
 
 fillSeasons();fillCircuits();fillClubs();renderList();route();
 </script></body></html>
