@@ -21,6 +21,9 @@ LISTES = ['compes.json']   # saison courante; les saisons passées viennent des 
 # Page « Résultats » de chaque saison passée sur le site de Patinage de vitesse Québec
 SAISONS_PDF = {'2025-2026': 'https://www.patinagedevitessequebec.ca/fr/fichiers/10789.html',
                '2024-2025': 'https://www.patinagedevitessequebec.ca/fr/fichiers/10161.html'}
+# Galeries photos de PVQ (Pixieset): une page par saison, « saison-2026-2027/ »
+GALERIES = 'https://photospatinagedevitessequebec.mypixieset.com/'
+GALERIES_VUES = os.path.join(DATA, 'galeries.json')  # mémoire des galeries déjà vues: sert quand le site ne répond pas
 VIDEOS_VUS = os.path.join(DATA, 'videos_vus.json')  # mémoire des vidéos déjà vues: un flux RSS ne contient que les ~15 plus récentes
 FLUX = ['https://www.youtube.com/feeds/videos.xml?channel_id=UC4H5zRPOMLrn1X3CQ6lkYmg',
         'https://www.youtube.com/feeds/videos.xml?playlist_id=PLq7_k0MCehj8WAy26TLDw9b2FWcyDX1m6',
@@ -315,6 +318,91 @@ def associer(evenements, vids):
             out[gagnants[0][0]['code']].append({'t': v['t'], 'u': v['u']})
     return dict(out)
 
+class _Lignes(html.parser.HTMLParser):
+    """Paragraphes d'une page: liste de (texte, première adresse de lien ou None)."""
+    BLOCS = {'p', 'h1', 'h2', 'h3', 'h4', 'div', 'li', 'br'}
+    def __init__(self):
+        super().__init__(); self.lignes = []; self._t = ''; self._u = None; self._muet = 0
+    def _fin(self):
+        t = re.sub(r'\s+', ' ', re.sub('[\u200b\ufeff]', '', self._t)).strip()
+        if t or self._u: self.lignes.append((t, self._u))
+        self._t = ''; self._u = None
+    def handle_starttag(self, tag, attrs):
+        if tag in ('script', 'style'): self._muet += 1
+        elif tag in self.BLOCS: self._fin()
+        elif tag == 'a': self._u = self._u or dict(attrs).get('href')
+    def handle_endtag(self, tag):
+        if tag in ('script', 'style'): self._muet = max(0, self._muet - 1)
+        elif tag in self.BLOCS: self._fin()
+    def handle_data(self, d):
+        if not self._muet: self._t += d
+
+def dates_galerie(texte):
+    """« 2026-01-31 et 2026-02-01 », « 2025-10-4 et 5 », « 2026-02-28 à 03-02 » -> (début, fin) ISO, ou None."""
+    m = re.search(r'20\d\d-\d{1,2}-\d{1,2}', texte)
+    if not m: return None
+    an = mo = 0; js = []
+    for a, b, c in re.findall(r'\b(?:(20\d\d)-)?(?:(\d{1,2})-)?(\d{1,2})\b', texte[m.start():]):
+        an, mo = int(a or an), int(b or mo)
+        try: js.append(date(an, mo, int(c)).isoformat())
+        except ValueError: pass
+    return (js[0], max(js)) if js else None
+
+def lire_page_galeries(page):
+    """Galeries d'une page de saison: [{t: titre, u: adresse, d: début, f: fin}]. Chaque compétition y est écrite sur quelques lignes:
+    titre, date, (lieu), photographe, lien. Une compétition sans lien (galerie pas encore en ligne) est ignorée."""
+    p = _Lignes(); p.feed(page); p._fin()
+    out, titre, g = [], [], None
+    for t, u in p.lignes:
+        if u:
+            if g and re.match(r'https?://[\w-]+\.pixieset\.com/.', u): out.append({**g, 'u': u}); g = None
+            titre = []
+        elif re.match(r'\W*(?:#\d+\s*:\s*)?20\d\d-\d', t) and dates_galerie(t):
+            d, f = dates_galerie(t)
+            if titre: g = {'t': ' '.join(titre), 'd': d, 'f': f}; titre = []
+            elif g: g['f'] = max(g['f'], f)   # deux lignes de dates pour une même galerie
+        elif t and not re.match(r'20\d\d$|Saison 20|[📍📸🗓]|Lien vers|Cliquer|Click|Vid[eé]o', t): titre.append(t)
+    return out
+
+def lire_galeries(cache, hors_ligne):
+    """Galeries de toutes les saisons. Page illisible ou absente: on garde ce qui était déjà connu pour cette saison."""
+    vues = json.load(open(GALERIES_VUES, encoding='utf-8')) if os.path.exists(GALERIES_VUES) else {}
+    for s in [f'{SAISON}-{SAISON + 1}', *SAISONS_PDF]:
+        page = fetch(f'{GALERIES}saison-{s}/', cache, hors_ligne, lambda t: '.pixieset.com/' in t)
+        lues = lire_page_galeries(page) if page else []
+        if lues: vues[s] = lues
+        else: print(f'  ! {s}: page des galeries photos illisible, galeries déjà connues conservées', file=sys.stderr)
+    json.dump(vues, open(GALERIES_VUES, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    return [g for l in vues.values() for g in l]
+
+def rencontres(titre):
+    """Numéro et lettres d'une compétition: « Provincial #3 Rencontre C et D » -> ('3', {'c', 'd'}); « #4-AB » -> ('4', {'a', 'b'});
+    « Provinciale Nagano 1 A, CPV Rimouski » -> ('1', {'a'})."""
+    m = re.search(r'\b(\d{1,2})\s*-?\s*(?:rencontres?\s+)?([a-d]{1,2}(?:\s*(?:et|,|&)\s*[a-d])*)\b', norm(titre))
+    return (m[1], set(re.findall(r'\b[a-d]\b', re.sub(r'\b([a-d])([a-d])\b', r'\1 \2', m[2])))) if m else None
+
+def associer_galeries(evenements, galeries):
+    """{code: [{t, u}]}. Provinciales et interrégionales: même circuit, même numéro, une lettre en commun, à deux jours près (les
+    dates de la page des photos sont parfois décalées). Autres: même jour et même championnat. Une galerie peut couvrir deux
+    rencontres (« A et B »). Sans correspondance sûre: pas de lien (corriger dans data/galeries_manuelles.json)."""
+    out = collections.defaultdict(list)
+    for ev in evenements:
+        circ, r = circuit_de(ev['nom'], ev['circuit']), rencontres(ev['nom'])
+        for g in galeries:
+            t, marge = norm(g['t']), 2 if r else 0
+            if g['f'] < (date.fromisoformat(ev['debut']) - timedelta(marge)).isoformat(): continue
+            if g['d'] > (date.fromisoformat(ev['fin']) + timedelta(marge)).isoformat(): continue
+            lp = bool(re.search(r'longue piste|\blp\b', t))
+            if circ in ('Provincial', 'Interrégional'):
+                rg = rencontres(g['t'])
+                ok = circuit_de(g['t'], '') == circ and r and rg and r[0] == rg[0] and bool(r[1] & rg[1])
+            elif circ == 'Coupe Jeunesse': ok = 'jeunesse' in t
+            elif circ == 'Championnats québécois 10-12 ans':   # le titre ne donne pas toujours l'âge; s'il le donne, il doit concorder
+                ok = 'championnat' in t and 'quebecois' in t and not lp and ('ans' not in t or bool(re.search(r'\b10\b.*\b12\s*ans', t)))
+            else: ok = False
+            if ok and g['u'] not in [x['u'] for x in out[ev['code']]]: out[ev['code']].append({'t': g['t'], 'u': g['u']})
+    return {c: v for c, v in out.items() if v}
+
 # ---------------------------------------------------------------------------------------------------------------
 # Saisons passées: résultats lus dans les PDF publiés sur le site de Patinage de vitesse Québec
 # ---------------------------------------------------------------------------------------------------------------
@@ -515,6 +603,9 @@ def main():
     videos = associer(evenements, vues)
     if os.path.exists(os.path.join(DATA, 'videos_manuels.json')):  # {"2611cj": [{"t": "Titre", "u": "https://youtu.be/..."}]}
         videos.update(json.load(open(os.path.join(DATA, 'videos_manuels.json'), encoding='utf-8')))
+    galeries = associer_galeries(evenements, lire_galeries(a.cache, a.hors_ligne))
+    if os.path.exists(os.path.join(DATA, 'galeries_manuelles.json')):  # {"2611cj": [{"t": "Titre", "u": "https://..."}]}; [] = aucun lien
+        galeries.update(json.load(open(os.path.join(DATA, 'galeries_manuelles.json'), encoding='utf-8')))
     ajouter_jours(videos, evenements, {v['u']: v['d'] for v in vues})
     for e in evenements:
         e['circ'] = circuit_de(e['nom'], e['circuit'])
@@ -522,13 +613,13 @@ def main():
         if e['fin'] == e['date']: e.pop('fin')   # `fin` seulement pour les compétitions de plusieurs jours (provinciales: deux jours)
     officiels = sorted({canon(CODES[c]) for c in OFFICIELS} | {canon(c) for c in CENTRES}, key=norm)
     chronos = json.load(open(os.path.join(DATA, 'chronos.json'), encoding='utf-8')) if os.path.exists(os.path.join(DATA, 'chronos.json')) else {}  # {id_video: {code_course: seconde}}, voir chronos.py
-    data = {'saisons': sorted({e['saison'] for e in evenements}, reverse=True), 'events': evenements, 'videos': videos, 'chronos': chronos, 'skaters': patineurs,
+    data = {'saisons': sorted({e['saison'] for e in evenements}, reverse=True), 'events': evenements, 'videos': videos, 'galeries': galeries, 'chronos': chronos, 'skaters': patineurs,
             'clubs': officiels}
     modele = open(a.modele, encoding='utf-8').read()
     donnees = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     html, n = re.subn(r'/\*DATA\*/.*?/\*FIN\*/', lambda _: donnees, modele, count=1, flags=re.S)
     if not n: sys.exit('Marqueurs /*DATA*/.../*FIN*/ introuvables dans ' + a.modele)
     open(a.sortie, 'w', encoding='utf-8').write(html)
-    print(f"{len(evenements)} compétitions, {len(patineurs)} patineurs, {len(videos)} compétitions avec vidéo -> {a.sortie}")
+    print(f"{len(evenements)} compétitions, {len(patineurs)} patineurs, {len(videos)} compétitions avec vidéo, {len(galeries)} avec photos -> {a.sortie}")
 
 if __name__ == '__main__': main()
