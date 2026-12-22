@@ -18,18 +18,51 @@ jobs:
   maj:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # resultatsendirect.org est injoignable depuis les machines que GitHub loue chez AWS (environ une sur trois), et on ne choisit pas
+    # sa machine. Jusqu'à 5 essais, l'un après l'autre et chacun sur une nouvelle machine: le premier qui joint la source fait tout.
+    # L'attente avant chaque nouvelle machine double: 15, 30, 60, puis 120 s.
+    strategy:
+      max-parallel: 1
+      matrix: {essai: [1, 2, 3, 4, 5]}
     steps:
+      - name: Déjà fait par un essai précédent?
+        id: fait
+        uses: actions/cache/restore@v5   # le cache de cette exécution n'existe qu'après un essai réussi
+        with:
+          path: |
+            data/cache
+            !data/cache/pdf
+          key: resultats-${{ github.run_id }}-${{ github.run_attempt }}
+          lookup-only: true
+      - name: Source joignable depuis cette machine?
+        id: source
+        if: steps.fait.outputs.cache-hit != 'true'
+        run: |
+          essai=${{ matrix.essai }}
+          if [ "$essai" -gt 1 ]; then sleep $((15 * 2 ** (essai - 2))); fi
+          # curl double aussi l'attente entre ses propres essais (1, 2, 4 s)
+          if curl -fsS --connect-timeout 10 --max-time 30 --retry 3 --retry-all-errors -o /dev/null https://resultatsendirect.org/gcpvsync/compes.json; then
+            echo "ok=oui" >> "$GITHUB_OUTPUT"
+          elif [ "$essai" = "${{ strategy.job-total }}" ]; then
+            echo "::error::resultatsendirect.org n'a répondu à aucune des ${{ strategy.job-total }} machines. Le site n'a pas changé. Relancer plus tard."; exit 1
+          else
+            echo "Injoignable depuis cette machine: l'essai suivant en prendra une autre."
+          fi
       # Le dépôt utilise le format d'objets SHA-256, que actions/checkout ne sait pas récupérer: checkout manuel.
-      - run: |
+      - if: steps.source.outputs.ok
+        run: |
           git init --object-format=sha256 .
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
           git fetch --depth=1 origin "${{ github.ref_name }}"
           git checkout -q -B "${{ github.ref_name }}" FETCH_HEAD
       - uses: actions/setup-python@v6
+        if: steps.source.outputs.ok
         with: {python-version: '3.12'}
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils   # lecture des PDF des saisons passées
+        if: steps.source.outputs.ok
       # Dernières réponses de resultatsendirect.org: collecte.py s'en sert quand le site ne répond pas
       - uses: actions/cache@v5
+        if: steps.source.outputs.ok
         with:
           path: |
             data/cache
@@ -37,10 +70,12 @@ jobs:
           key: resultats-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: resultats-
       - run: python3 scripts/collecte.py
+        if: steps.source.outputs.ok
       - name: Vérifier la page avant de la publier
-        if: ${{ !inputs.forcer }}
+        if: steps.source.outputs.ok && !inputs.forcer
         run: python3 scripts/verifier.py
-      - run: |
+      - if: steps.source.outputs.ok
+        run: |
           git config user.name "Julien Marchand" && git config user.email "julien@julienmarchand.com"
           git add docs/index.html data/videos_vus.json data/pdf_non_lus.txt data/pdf_exemples.txt 2>/dev/null; git add docs/index.html data/videos_vus.json data/galeries.json && (git diff --cached --quiet || git commit -m "Mise à jour des résultats") && (git push origin HEAD:"${{ github.ref_name }}" || (git pull --rebase origin "${{ github.ref_name }}" && git push origin HEAD:"${{ github.ref_name }}"))
   deployer:
