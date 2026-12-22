@@ -1,0 +1,27 @@
+name: Vérifications
+on:
+  pull_request: {}
+  push: {branches: [main]}
+  workflow_dispatch: {}
+permissions: {contents: read}
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7   # lit les dépôts SHA-256 depuis la v6.0.3
+        with: {fetch-depth: 2}      # le commit précédent sert de référence
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - name: Syntaxe des scripts
+        run: python3 -m compileall -q scripts
+      - name: Données de la page
+        run: python3 scripts/verifier.py --reference HEAD^1 --essai "$RUNNER_TEMP/essai.html"
+      - name: Affichage dans Chrome (page publiée et gabarit actuel)
+        run: |
+          for page in docs/index.html "$RUNNER_TEMP/essai.html"; do
+            google-chrome --headless --no-sandbox --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$(realpath "$page")" > "$RUNNER_TEMP/dom.html"
+            n=$(grep -oE '<button data-i="[0-9]+"' "$RUNNER_TEMP/dom.html" | wc -l)
+            echo "$page: $n patineurs affichés"
+            if [ "$n" -eq 0 ]; then echo "::error::$page n'affiche aucun patineur (erreur JavaScript?)"; exit 1; fi
+          done
