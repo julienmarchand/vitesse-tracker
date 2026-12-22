@@ -21,7 +21,7 @@ jobs:
         run: |
           for page in docs/index.html "$RUNNER_TEMP/essai.html"; do
             google-chrome --headless --no-sandbox --disable-gpu --virtual-time-budget=5000 --dump-dom "file://$(realpath "$page")" > "$RUNNER_TEMP/dom.html"
-            n=$(grep -oE '<button data-i="[0-9]+"' "$RUNNER_TEMP/dom.html" | wc -l)
+            n=$(grep -oE '<button data-i="[0-9]+"|<a href="#patineur/[a-z0-9-]+"' "$RUNNER_TEMP/dom.html" | wc -l)
             echo "$page: $n patineurs affichés"
             if [ "$n" -eq 0 ]; then echo "::error::$page n'affiche aucun patineur (erreur JavaScript?)"; exit 1; fi
           done
