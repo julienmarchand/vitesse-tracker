@@ -46,7 +46,7 @@ jobs:
         run: python3 scripts/verifier.py
       - run: |
           git config user.name "Julien Marchand" && git config user.email "julien@julienmarchand.com"
-          git add docs/index.html data/videos_vus.json data/chronos.json
+          git add docs/index.html data/videos_vus.json data/galeries.json data/chronos.json
           (git diff --cached --quiet || git commit -m "Départs des courses dans les vidéos") && (git push origin HEAD:"${{ github.ref_name }}" || (git pull --rebase origin "${{ github.ref_name }}" && git push origin HEAD:"${{ github.ref_name }}"))
         if: always() && steps.verification.outcome == 'success'
   staging:

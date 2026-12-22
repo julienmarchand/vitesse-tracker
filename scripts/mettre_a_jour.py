@@ -23,7 +23,7 @@ import argparse, os, shutil, subprocess, sys
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # racine du dépôt (scripts/ est un cran plus bas)
 SCRIPTS = os.path.join(RACINE, 'scripts')
 OUTILS_VIDEO = ['yt-dlp', 'ffmpeg', 'tesseract']                       # requis par chronos.py
-FICHIERS_PUBLIES = ['docs/index.html', 'data/videos_vus.json', 'data/chronos.json', 'data/pdf_non_lus.txt']
+FICHIERS_PUBLIES = ['docs/index.html', 'data/videos_vus.json', 'data/galeries.json', 'data/chronos.json', 'data/pdf_non_lus.txt']
 
 
 def etape(titre, script, *args):
