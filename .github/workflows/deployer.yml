@@ -52,9 +52,14 @@ jobs:
           install -m 700 -d ~/.ssh
           (umask 077 && printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > ~/.ssh/deploiement)
           # Pas de --delete: le dossier contient aussi des fichiers de cPanel (.htaccess, .well-known...)
-          rsync -rltz --chmod=D755,F644 --delay-updates \
-            -e "ssh -p 21098 -i $HOME/.ssh/deploiement -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20" \
-            "$RUNNER_TEMP/site/" "$DEPLOY_USER@$DEPLOY_HOST:${DEPLOY_PATH%/}/"
+          # Le serveur ne répond pas toujours aux machines de GitHub: jusqu'à 4 essais
+          for essai in 1 2 3 4; do
+            rsync -rltz --chmod=D755,F644 --delay-updates \
+              -e "ssh -p 21098 -i $HOME/.ssh/deploiement -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20" \
+              "$RUNNER_TEMP/site/" "$DEPLOY_USER@$DEPLOY_HOST:${DEPLOY_PATH%/}/" && exit 0
+            echo "Essai $essai sans succès."; sleep 15
+          done
+          echo "::error::Envoi impossible. Si le serveur ne répond pas, relancer: GitHub utilisera une autre machine."; exit 1
       - name: Vérifier la page en ligne
         if: steps.config.outputs.pret
         run: |
