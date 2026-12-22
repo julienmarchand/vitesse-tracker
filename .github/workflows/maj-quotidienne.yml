@@ -1,7 +1,6 @@
-name: Mise à jour quotidienne
+name: Mise à jour des résultats
 on:
-  schedule: [{cron: '37 10 * * *'}]   # tous les jours à 10 h 37 UTC (à l'heure juste, GitHub retarde davantage les exécutions)
-  workflow_dispatch:
+  workflow_dispatch:   # à la main seulement
     inputs:
       forcer:
         description: "Publier même si des résultats ont disparu de la page"
