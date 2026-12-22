@@ -507,6 +507,8 @@ def lire_crystal(code, texte, lignes):
         m = _TETE.match(l)
         if m:
             rang, nom, cat, club, pts = m.groups()
+            if not nom.strip():   # nom absent du PDF: ses courses ne peuvent être attribuées à personne
+                print(f'  ! {code}: patineur sans nom ignoré ({groupe}, rang {rang})', file=sys.stderr); cur = None; continue
             cur = (nom.strip(), canon(club), age_pdf(cat)); cur_k = [groupe, int(rang), int(pts.replace(',', ''))]
             lignes.append(('c', code, cur[0], cur[1], cur_k)); continue
         ents = list(_ENT.finditer(l))
