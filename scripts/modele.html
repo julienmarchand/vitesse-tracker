@@ -111,13 +111,14 @@ const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({
 const TYPES={CP:"Courte piste",LP:"Longue piste"};
 let circ="CP|";   // circ: « TYPE|circuit » (CP = courte piste, LP = longue piste); circuit vide = tous les circuits du type
 const inCirc=e=>{const[t,c]=circ.split("|");return e.type===t&&(!c||e.circ===c)};
-const sv=s=>Object.keys(s.e).filter(c=>EV[c].saison===saison&&inCirc(EV[c]));
+const sv=s=>Object.keys(s.e).filter(c=>inSaison(EV[c])&&inCirc(EV[c]));
 const nowSeason=(()=>{const d=new Date(),y=d.getFullYear()-(d.getMonth()<7?1:0);return y+"-"+(y+1)})();
-let saison=DATA.saisons.includes(nowSeason)?nowSeason:(DATA.saisons[0]||"");
+let saison=DATA.saisons.includes(nowSeason)?nowSeason:(DATA.saisons[0]||"");   // vide = toutes les saisons
+const inSaison=e=>!saison||e.saison===saison;
 const clubsOf=s=>[...new Set(sv(s).map(c=>s.e[c].cl))];
 const ORDRE=["Interrégional","Provincial","Championnats québécois 10-12 ans","Coupe Jeunesse"];
 function fillCircuits(){
-  const evs=DATA.events.filter(e=>e.saison===saison),groupes=[];
+  const evs=DATA.events.filter(inSaison),groupes=[];
   ["CP","LP"].forEach(t=>{
     const cs=[...new Set(evs.filter(e=>e.type===t).map(e=>e.circ))].sort((a,b)=>{const i=ORDRE.indexOf(a),j=ORDRE.indexOf(b);return(i<0?99:i)-(j<0?99:j)||a.localeCompare(b,"fr")});
     if(!cs.length)return;
@@ -130,12 +131,12 @@ function fillCircuits(){
   if(!valides.includes(circ))circ=valides[0]||"CP|";
   $("circuit").innerHTML=groupes.map(([g,o])=>`<optgroup label="${esc(g)}">${o.map(([v,l])=>`<option value="${esc(v)}"${v===circ?" selected":""}>${esc(l)}</option>`).join("")}</optgroup>`).join("");
 }
-function fillSeasons(){$("saison").innerHTML=DATA.saisons.map(x=>`<option${x===saison?" selected":""}>${x}</option>`).join("")}
+function fillSeasons(){$("saison").innerHTML=`<option value=""${saison?"":" selected"}>Toutes les saisons</option>`+DATA.saisons.map(x=>`<option${x===saison?" selected":""}>${x}</option>`).join("")}
 function fillClubs(){
   const prev=$("club").value,tous=new Set(DATA.skaters.flatMap(clubsOf)),of=new Set((DATA.clubs||[]).map(norm));
   const tri=a=>[...a].sort((x,y)=>x.localeCompare(y,"fr")),
         off=tri([...tous].filter(c=>of.has(norm(c)))),autres=tri([...tous].filter(c=>!of.has(norm(c))));
-  const def=tous.has(prev)?prev:(off.find(c=>norm(c)==="ville de quebec")||"");
+  const def=tous.has(prev)||(!prev&&$("club").options.length)?prev:(off.find(c=>norm(c)==="ville de quebec")||"");
   const opt=c=>`<option${c===def?" selected":""}>${esc(c)}</option>`;
   $("club").innerHTML='<option value="">Tous les clubs</option>'+(off.length?`<optgroup label="Clubs officiels">${off.map(opt).join("")}</optgroup>`:"")
     +(autres.length?`<optgroup label="Autres (régions, provinces, pays)">${autres.map(opt).join("")}</optgroup>`:"");
@@ -144,9 +145,9 @@ const lastEv=s=>{const c=sv(s).sort((a,b)=>EV[a].date.localeCompare(EV[b].date))
 function renderList(){
   const q=norm($("q").value.trim()),cl=$("club").value;
   const res=DATA.skaters.map((s,i)=>[s,i]).filter(([s])=>sv(s).length&&(!cl||clubsOf(s).includes(cl))&&(!q||norm(s.n).includes(q)));
-  {const n=DATA.events.filter(e=>e.saison===saison&&inCirc(e)).length;$("nev").textContent=`${n} compétition${n>1?"s":""} en ${saison}`}
+  {const n=DATA.events.filter(e=>inSaison(e)&&inCirc(e)).length;$("nev").textContent=`${n} compétition${n>1?"s":""}${saison?` en ${saison}`:", toutes les saisons"}`}
   renderComps();
-  $("list").innerHTML=res.length?res.slice(0,80).map(([s,i])=>`<a href="${lienPatineur(i)}">${esc(s.n)}<span>${esc(lastEv(s).a)}${cl?"":" · "+esc(lastEv(s).cl)}</span></a>`).join("")+(res.length>80?`<div style="padding:10px 14px;color:var(--mut)">${res.length-80} autres: précisez la recherche.</div>`:""):'<div style="padding:12px 14px;color:var(--mut)">Aucun patineur trouvé pour cette saison. Changez de club ou de saison, ou vérifiez l’orthographe.</div>';
+  $("list").innerHTML=res.length?res.slice(0,80).map(([s,i])=>`<a href="${lienPatineur(i)}">${esc(s.n)}<span>${esc(lastEv(s).a)}${lastEv(s).cl===cl?"":" · "+esc(lastEv(s).cl)}</span></a>`).join("")+(res.length>80?`<div style="padding:10px 14px;color:var(--mut)">${res.length-80} autres: précisez la recherche.</div>`:""):`<div style="padding:12px 14px;color:var(--mut)">Aucun patineur trouvé${saison?" pour cette saison. Changez de club ou de saison":". Changez de club ou de circuit"}, ou vérifiez l’orthographe.</div>`;
 }
 // Une compétition d'un patineur: en-tête, vidéos et tableau de ses courses
 function carte(s,c){
@@ -261,9 +262,9 @@ function vueClassement(){
     return l.length?`<h3 class="epr">${esc(g)}</h3>${tableau(["Rang","Patineur","Âge","Points"],l.map(p=>[p.d.cat[1],nomClub(p),esc(p.d.a),p.d.cat[2].toLocaleString("fr-CA")]))}`:""}).join("");
 }
 const tableau=(tetes,lignes)=>`<div class="scroll tab"><table><thead><tr>${tetes.map(t=>`<th>${t}</th>`).join("")}</tr></thead><tbody>${lignes.map(l=>`<tr>${l.map((c,k)=>`<td${!k&&c===1?' class="r1"':""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
-// Accueil: compétitions de la saison et du circuit choisis, la plus récente en premier
+// Accueil: compétitions de la saison (ou de toutes) et du circuit choisis, la plus récente en premier
 function renderComps(){
-  const l=DATA.events.filter(e=>e.saison===saison&&inCirc(e)).sort((a,b)=>b.date.localeCompare(a.date));
+  const l=DATA.events.filter(e=>inSaison(e)&&inCirc(e)).sort((a,b)=>b.date.localeCompare(a.date));
   $("comps").hidden=!l.length;
   $("comps").querySelector("summary").textContent=l.length>1?`Voir les ${l.length} compétitions`:"Voir la compétition";
   $("comps").querySelector("ul").innerHTML=l.map(e=>`<li><a href="${lienComp(e.code)}">${esc(nomComp(e))}<span>${fdr(e)}</span></a></li>`).join("");
