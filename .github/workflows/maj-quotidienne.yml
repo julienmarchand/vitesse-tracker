@@ -1,12 +1,18 @@
 name: Mise à jour quotidienne
 on:
-  schedule: [{cron: '0 11 * * *'}]   # tous les jours à 11 h UTC
-  workflow_dispatch: {}
+  schedule: [{cron: '37 10 * * *'}]   # tous les jours à 10 h 37 UTC (à l'heure juste, GitHub retarde davantage les exécutions)
+  workflow_dispatch:
+    inputs:
+      forcer:
+        description: "Publier même si des résultats ont disparu de la page"
+        type: boolean
+        default: false
 concurrency: maj   # partagé avec chronos.yml: pas de push simultanés
 permissions: {contents: write}
 jobs:
   maj:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       # Le dépôt utilise le format d'objets SHA-256, que actions/checkout ne sait pas récupérer: checkout manuel.
       - run: |
@@ -14,10 +20,26 @@ jobs:
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
           git fetch --depth=1 origin "${{ github.ref_name }}"
           git checkout -q -B "${{ github.ref_name }}" FETCH_HEAD
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with: {python-version: '3.12'}
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils   # lecture des PDF des saisons passées
+      # Dernières réponses de resultatsendirect.org: collecte.py s'en sert quand le site ne répond pas
+      - uses: actions/cache@v5
+        with:
+          path: |
+            data/cache
+            !data/cache/pdf
+          key: resultats-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: resultats-
       - run: python3 scripts/collecte.py
+      - name: Vérifier la page avant de la publier
+        if: ${{ !inputs.forcer }}
+        run: python3 scripts/verifier.py
       - run: |
           git config user.name "Julien Marchand" && git config user.email "julien@julienmarchand.com"
-          git add docs/index.html data/videos_vus.json data/pdf_non_lus.txt data/pdf_exemples.txt 2>/dev/null; git add docs/index.html data/videos_vus.json && (git diff --cached --quiet || git commit -m "Mise à jour des résultats") && git push origin HEAD:"${{ github.ref_name }}"
+          git add docs/index.html data/videos_vus.json data/pdf_non_lus.txt data/pdf_exemples.txt 2>/dev/null; git add docs/index.html data/videos_vus.json && (git diff --cached --quiet || git commit -m "Mise à jour des résultats") && (git push origin HEAD:"${{ github.ref_name }}" || (git pull --rebase origin "${{ github.ref_name }}" && git push origin HEAD:"${{ github.ref_name }}"))
+  staging:
+    needs: maj
+    uses: ./.github/workflows/deployer.yml
+    with: {environnement: staging}
+    secrets: inherit

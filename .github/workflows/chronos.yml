@@ -19,21 +19,39 @@ jobs:
           git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
           git fetch --depth=1 origin "${{ github.ref_name }}"
           git checkout -q -B "${{ github.ref_name }}" FETCH_HEAD
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with: {python-version: '3.12'}
       - uses: denoland/setup-deno@v2   # yt-dlp s'en sert pour déchiffrer les adresses YouTube
         with: {deno-version: v2.x}
       - run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg tesseract-ocr tesseract-ocr-fra poppler-utils
           pip install -U "yt-dlp[default]"
+      # Dernières réponses de resultatsendirect.org: collecte.py s'en sert quand le site ne répond pas
+      - uses: actions/cache@v5
+        with:
+          path: |
+            data/cache
+            !data/cache/pdf
+          key: resultats-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: resultats-
       - name: Repérer les départs
         env: {VIDEO: '${{ inputs.video }}'}
         run: |
           if [ -n "$VIDEO" ]; then python3 scripts/chronos.py "$VIDEO"; else python3 scripts/chronos.py --nouveaux; fi
       - run: python3 scripts/collecte.py   # régénère docs/index.html avec les liens ▶
         if: always()
+      - name: Vérifier la page avant de la publier
+        id: verification
+        if: always()
+        run: python3 scripts/verifier.py
       - run: |
           git config user.name "Julien Marchand" && git config user.email "julien@julienmarchand.com"
           git add docs/index.html data/videos_vus.json data/chronos.json
-          (git diff --cached --quiet || git commit -m "Départs des courses dans les vidéos") && git push origin HEAD:"${{ github.ref_name }}"
-        if: always()
+          (git diff --cached --quiet || git commit -m "Départs des courses dans les vidéos") && (git push origin HEAD:"${{ github.ref_name }}" || (git pull --rebase origin "${{ github.ref_name }}" && git push origin HEAD:"${{ github.ref_name }}"))
+        if: always() && steps.verification.outcome == 'success'
+  staging:
+    needs: chronos
+    if: ${{ !cancelled() }}   # une vidéo en erreur n'empêche pas de publier les autres
+    uses: ./.github/workflows/deployer.yml
+    with: {environnement: staging}
+    secrets: inherit
