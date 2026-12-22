@@ -27,6 +27,7 @@ GALERIES_VUES = os.path.join(DATA, 'galeries.json')  # mémoire des galeries dé
 # Sections de chaque galerie: {adresse de la galerie: {nom de la section: fin de son adresse}}. Relevé à la main: Pixieset bloque la
 # lecture automatique des galeries (vérification anti-robots). La collecte signale les galeries qui n'y sont pas encore.
 SECTIONS_PHOTOS = os.path.join(DATA, 'sections_photos.json')
+PATINEURS_MANUELS = os.path.join(DATA, 'patineurs_manuels.json')  # noms absents d'un PDF: {code: {nom, cat: '10 ans F', club}}
 VIDEOS_VUS = os.path.join(DATA, 'videos_vus.json')  # mémoire des vidéos déjà vues: un flux RSS ne contient que les ~15 plus récentes
 FLUX = ['https://www.youtube.com/feeds/videos.xml?channel_id=UC4H5zRPOMLrn1X3CQ6lkYmg',
         'https://www.youtube.com/feeds/videos.xml?playlist_id=PLq7_k0MCehj8WAy26TLDw9b2FWcyDX1m6',
@@ -499,6 +500,7 @@ def date_pdf(texte):
 def lire_crystal(code, texte, lignes):
     """PDF « RÉSULTATS DE LA COMPÉTITION » (Crystal Reports): un bloc par patineur, courses en deux colonnes."""
     n0, groupe, saut, lp = len(lignes), '', 0, type_pdf(texte) == 'LP'
+    manuels = json.load(open(PATINEURS_MANUELS, encoding='utf-8')) if os.path.exists(PATINEURS_MANUELS) else {}
     cur = None
     for l in texte.replace('\x0c', '').split('\n'):
         if not l.strip(): continue
@@ -507,8 +509,10 @@ def lire_crystal(code, texte, lignes):
         m = _TETE.match(l)
         if m:
             rang, nom, cat, club, pts = m.groups()
+            if not nom.strip() and code in manuels:   # nom absent du PDF, mais connu (un seul par compétition)
+                x = manuels.pop(code); nom, cat, club = x['nom'], x['cat'], x['club']
             if not nom.strip():   # nom absent du PDF: ses courses ne peuvent être attribuées à personne
-                print(f'  ! {code}: patineur sans nom ignoré ({groupe}, rang {rang})', file=sys.stderr); cur = None; continue
+                print(f'  ! {code}: patineur sans nom ignoré ({groupe}, rang {rang}); à ajouter dans data/patineurs_manuels.json', file=sys.stderr); cur = None; continue
             cur = (nom.strip(), canon(club), age_pdf(cat)); cur_k = [groupe, int(rang), int(pts.replace(',', ''))]
             lignes.append(('c', code, cur[0], cur[1], cur_k)); continue
         ents = list(_ENT.finditer(l))
