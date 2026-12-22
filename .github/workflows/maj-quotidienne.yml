@@ -12,7 +12,7 @@ on:
         description: "Publier même si des résultats ont disparu de la page"
         type: boolean
         default: false
-concurrency: maj   # partagé avec chronos.yml: pas de push simultanés
+concurrency: maj   # une seule mise à jour à la fois: pas de push simultanés
 permissions: {contents: write}
 jobs:
   maj:
