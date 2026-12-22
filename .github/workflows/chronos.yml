@@ -16,7 +16,7 @@ jobs:
       - name: Source joignable depuis cette machine?   # sinon, deux heures d'analyse pour une page refusée à la fin
         id: source
         run: |
-          curl -fsS --connect-timeout 10 --max-time 30 --retry 1 --retry-all-errors -o /dev/null https://resultatsendirect.org/gcpvsync/compes.json ||
+          curl -fsS --connect-timeout 10 --max-time 30 --retry 5 --retry-all-errors -o /dev/null https://resultatsendirect.org/gcpvsync/compes.json ||
             { echo "::error::resultatsendirect.org est injoignable depuis cette machine de GitHub. Relancer: une autre sera utilisée."; exit 1; }
       # Le dépôt utilise le format d'objets SHA-256, que actions/checkout ne sait pas récupérer: checkout manuel.
       - run: |

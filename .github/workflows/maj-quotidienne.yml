@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 30
     # resultatsendirect.org est injoignable depuis les machines que GitHub loue chez AWS (environ une sur trois), et on ne choisit pas
     # sa machine. Jusqu'à 5 essais, l'un après l'autre et chacun sur une nouvelle machine: le premier qui joint la source fait tout.
+    # L'attente avant chaque nouvelle machine double: 15, 30, 60, puis 120 s.
     strategy:
       max-parallel: 1
       matrix: {essai: [1, 2, 3, 4, 5]}
@@ -37,9 +38,12 @@ jobs:
         id: source
         if: steps.fait.outputs.cache-hit != 'true'
         run: |
-          if curl -fsS --connect-timeout 10 --max-time 30 --retry 1 --retry-all-errors -o /dev/null https://resultatsendirect.org/gcpvsync/compes.json; then
+          essai=${{ matrix.essai }}
+          if [ "$essai" -gt 1 ]; then sleep $((15 * 2 ** (essai - 2))); fi
+          # curl double aussi l'attente entre ses propres essais (1, 2, 4 s)
+          if curl -fsS --connect-timeout 10 --max-time 30 --retry 3 --retry-all-errors -o /dev/null https://resultatsendirect.org/gcpvsync/compes.json; then
             echo "ok=oui" >> "$GITHUB_OUTPUT"
-          elif [ "${{ matrix.essai }}" = "${{ strategy.job-total }}" ]; then
+          elif [ "$essai" = "${{ strategy.job-total }}" ]; then
             echo "::error::resultatsendirect.org n'a répondu à aucune des ${{ strategy.job-total }} machines. Le site n'a pas changé. Relancer plus tard."; exit 1
           else
             echo "Injoignable depuis cette machine: l'essai suivant en prendra une autre."

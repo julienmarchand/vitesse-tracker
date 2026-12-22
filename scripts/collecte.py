@@ -5,7 +5,7 @@ Usage:  python3 collecte.py                 (télécharge tout, écrit docs/inde
         python3 collecte.py --hors-ligne    (n'utilise que le dossier data/cache/)
 Aucune dépendance: bibliothèque standard de Python 3.9+.
 """
-import time, argparse, collections, csv, html.parser, io, json, os, re, shutil, subprocess, sys, unicodedata, urllib.parse, urllib.request, xml.etree.ElementTree as ET
+import time, argparse, collections, csv, html.parser, io, json, os, re, shutil, subprocess, sys, unicodedata, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree as ET
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -90,14 +90,32 @@ OFFICIELS = ['MNO', 'POR', 'VQC', 'DRU', 'VIC', 'LEV', 'BCO', 'AMQ', 'GAS', 'LMI
              'FAR', 'SHY', 'LON', 'SJU', 'ALM', 'CHI', 'DOL', 'JON', 'LBA', 'ROB', 'SFE', 'CTG', 'TLA', 'VRL', 'RVG', 'GEGB']
 CENTRES = ['Centre national courte piste', 'CRCE']   # centres d'entraînement sans code
 
+ATTENTES = (2, 4, 8, 16)   # secondes entre les essais d'un téléchargement: le délai double à chaque échec
+_EN_PANNE = set()           # serveurs qui n'ont répondu à aucun essai: on ne les attend plus, le cache prend le relais
+
+def telecharger(url, entetes, delai):
+    """Contenu de l'URL (octets). Réessaie avec un délai qui double quand le serveur ne répond pas ou renvoie une erreur
+    passagère (5xx, 429); une autre erreur HTTP (404, 403...) est définitive."""
+    hote = urllib.parse.urlsplit(url).netloc
+    if hote in _EN_PANNE: raise OSError(f'{hote} ne répond pas, essai sauté')
+    for attente in (*ATTENTES, None):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=entetes), timeout=delai) as r: return r.read()
+        except Exception as e:
+            http = isinstance(e, urllib.error.HTTPError)
+            if http and e.code < 500 and e.code != 429: raise
+            if attente is None:
+                if not http: _EN_PANNE.add(hote)
+                raise
+            print(f'  … {url}: {e}; nouvel essai dans {attente} s', file=sys.stderr); time.sleep(attente)
+
 def fetch(url, cache, hors_ligne, valide=None):
     """Texte de l'URL (copié dans cache/), ou None si indisponible. Une réponse refusée par `valide` (ex. la page d'accueil
     que le serveur renvoie pour une adresse inconnue) n'écrase pas le cache."""
     chemin = os.path.join(cache, re.sub(r'[^\w.-]', '_', url.split('//')[-1]))
     if not hors_ligne:
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'patinage-site'}), timeout=30) as r:
-                texte = r.read().decode('utf-8')
+            texte = telecharger(url, {'User-Agent': 'patinage-site'}, 30).decode('utf-8')
             if valide is None or valide(texte):
                 open(chemin, 'w', encoding='utf-8').write(texte)
                 return texte
@@ -553,13 +571,9 @@ def telecharger_pdf(url, dossier, hors_ligne):
     chemin = os.path.join(dossier, re.sub(r'[^\w.-]', '_', url.rstrip('/').rsplit('/', 1)[-1].split('?')[0]) + '.pdf')
     if os.path.exists(chemin): return chemin, ''
     if hors_ligne: return None, 'hors ligne'
-    data, e = None, None
-    for essai in range(3):
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15', 'Accept': 'application/pdf,*/*'}), timeout=60) as r:
-                data = r.read(); break
-        except Exception as ex: e = ex; time.sleep(2 * (essai + 1))
-    if data is None: return None, f'téléchargement impossible ({e})'
+    try:
+        data = telecharger(url, {'User-Agent': 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15', 'Accept': 'application/pdf,*/*'}, 60)
+    except Exception as e: return None, f'téléchargement impossible ({e})'
     if not data.startswith(b'%PDF'): return None, 'pas un PDF (Excel, Word ou autre)'
     open(chemin, 'wb').write(data); return chemin, ''
 
