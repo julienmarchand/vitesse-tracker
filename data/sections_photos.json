@@ -227,5 +227,19 @@
   "Dimanche 1000m": "dimanche1000m",
   "Dimanche; Podiums": "dimanchepodiums",
   "Dimanche, Ambiance": "dimancheambiance"
+ },
+ "https://photospatinagedevitessequebec.pixieset.com/provincial1rencontreaetbdrummondville/": {
+  "Samedi: Choix du photographe": "samedichoixduphotographe",
+  "Dimanche: Choix du Photographe": "dimanchechoixduphotographe",
+  "Samedi; Ambiance, bénévoles, arbitres etc": "samediambiancebenevolesarbitresetc",
+  "Samedi; 500m Qualif": "samedi500mqualif",
+  "Samedi; 1500m Qualifications": "samedi1500mqualifications",
+  "Samedi Podiums": "samedipodiums",
+  "Dimanche; Ambiance etc": "dimancheambianceetc",
+  "Dimanche; 500m Qualif": "dimanche500mqualif",
+  "Dimanche; 1000m F": "dimanche1000mf",
+  "Dimanche; 1500m F": "dimanche1500mf",
+  "Dimanche; 1500m Q": "dimanche1500mq",
+  "Dimanche; Podiums": "dimanchepodiums"
  }
 }
