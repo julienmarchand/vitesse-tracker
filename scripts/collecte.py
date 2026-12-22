@@ -24,6 +24,9 @@ SAISONS_PDF = {'2025-2026': 'https://www.patinagedevitessequebec.ca/fr/fichiers/
 # Galeries photos de PVQ (Pixieset): une page par saison, « saison-2026-2027/ »
 GALERIES = 'https://photospatinagedevitessequebec.mypixieset.com/'
 GALERIES_VUES = os.path.join(DATA, 'galeries.json')  # mémoire des galeries déjà vues: sert quand le site ne répond pas
+# Sections de chaque galerie: {adresse de la galerie: {nom de la section: fin de son adresse}}. Relevé à la main: Pixieset bloque la
+# lecture automatique des galeries (vérification anti-robots). La collecte signale les galeries qui n'y sont pas encore.
+SECTIONS_PHOTOS = os.path.join(DATA, 'sections_photos.json')
 VIDEOS_VUS = os.path.join(DATA, 'videos_vus.json')  # mémoire des vidéos déjà vues: un flux RSS ne contient que les ~15 plus récentes
 FLUX = ['https://www.youtube.com/feeds/videos.xml?channel_id=UC4H5zRPOMLrn1X3CQ6lkYmg',
         'https://www.youtube.com/feeds/videos.xml?playlist_id=PLq7_k0MCehj8WAy26TLDw9b2FWcyDX1m6',
@@ -403,6 +406,48 @@ def associer_galeries(evenements, galeries):
             if ok and g['u'] not in [x['u'] for x in out[ev['code']]]: out[ev['code']].append({'t': g['t'], 'u': g['u']})
     return {c: v for c, v in out.items() if v}
 
+def lire_section(nom, distances):
+    """Courses montrées par une section de galerie, d'après son nom: « Dim; Semi finale 500m F » -> {'j': 0, 'd': ['500 m'],
+    'm': 'Demi-finale', 'x': 'F'}. `distances`: celles de la compétition. Champ absent = la section ne le précise pas.
+    None si la section ne correspond à aucune course (podiums, ambiance, relais, photographe...)."""
+    t = norm(nom); s = {}
+    if re.search(r'relais|poursuite|podium|ambiance|apercu|choix|groupe \d', t): return None
+    if re.match(r'sam(edi)?\b', t): s['j'] = 6   # jours comme en JavaScript: 0 = dimanche, 6 = samedi
+    elif re.match(r'dim(anche)?\b', t): s['j'] = 0
+    if re.search(r'\bqual', t): s['m'] = 'Qualif.'
+    elif re.search(r'\b(semi|demi)', t): s['m'] = 'Demi-finale'
+    elif 'finale' in t: s['m'] = 'Finale'
+    n = re.search(r'\b(\d{3,4})\s*m?\b', t)
+    if 'mass start' in t: s['d'] = [d for d in distances if d.startswith('Mass start')]
+    elif n:
+        exact = f"{'S ' if 'super' in t else ''}{n[1]} m"   # « Super 500m »; à défaut, l'autre écriture de la même distance
+        s['d'] = [exact] if exact in distances else [d for d in distances if d in (f'{n[1]} m', f'S {n[1]} m')]
+    if s.get('d') == [] or not ('d' in s or 'm' in s): return None
+    reste = re.sub(r'\d+\s*m\b', ' ', t)
+    f, m = re.search(r'\b(f|femmes?|feminin|filles?)\b', reste), re.search(r'\b(h|m|g|hommes?|masculin|garcons?)\b', reste)
+    if bool(f) != bool(m): s['x'] = 'F' if f else 'M'
+    return s
+
+def ajouter_sections(galeries, evenements, lignes):
+    """Ajoute `s` à chaque galerie: ses sections qui montrent des courses précises, pour le lien direct à côté de chaque course."""
+    connues = json.load(open(SECTIONS_PHOTOS, encoding='utf-8')) if os.path.exists(SECTIONS_PHOTOS) else {}
+    evs, distances, absentes = {e['code']: e for e in evenements}, collections.defaultdict(set), set()
+    for l in lignes:
+        if l[0] == 'r': distances[l[1]].add(l[6][1])
+    for code, gs in galeries.items():
+        if code not in evs: continue
+        e = evs[code]; un_jour = e['debut'] == e['fin']; jour = date.fromisoformat(e['debut']).isoweekday() % 7
+        for g in gs:
+            if g['u'] not in connues: absentes.add(g['u']); continue
+            ss = []
+            for nom, fin in connues[g['u']].items():
+                s = lire_section(nom, distances[code])
+                if not s or (un_jour and s.get('j', jour) != jour): continue   # galerie de deux rencontres, une par jour
+                if un_jour: s.pop('j', None)
+                ss.append({'n': nom, 'u': fin, **s})
+            if ss: g['s'] = ss
+    for u in sorted(absentes): print(f'  ! sections de la galerie non relevées (à ajouter dans data/sections_photos.json): {u}', file=sys.stderr)
+
 # ---------------------------------------------------------------------------------------------------------------
 # Saisons passées: résultats lus dans les PDF publiés sur le site de Patinage de vitesse Québec
 # ---------------------------------------------------------------------------------------------------------------
@@ -606,6 +651,7 @@ def main():
     galeries = associer_galeries(evenements, lire_galeries(a.cache, a.hors_ligne))
     if os.path.exists(os.path.join(DATA, 'galeries_manuelles.json')):  # {"2611cj": [{"t": "Titre", "u": "https://..."}]}; [] = aucun lien
         galeries.update(json.load(open(os.path.join(DATA, 'galeries_manuelles.json'), encoding='utf-8')))
+    ajouter_sections(galeries, evenements, lignes)
     ajouter_jours(videos, evenements, {v['u']: v['d'] for v in vues})
     for e in evenements:
         e['circ'] = circuit_de(e['nom'], e['circuit'])
