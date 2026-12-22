@@ -34,9 +34,9 @@ jobs:
             if [ -z "${!nom}" ]; then echo "::warning::$nom est absent de l'environnement: rien n'est envoyé."; exit 0; fi
           done
           echo "pret=oui" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         if: steps.config.outputs.pret
-        with: {ref: '${{ github.ref_name }}'}   # la branche à jour, y compris le commit que la mise à jour vient de faire
+        with: {ref: '${{ github.ref_name }}', persist-credentials: false}   # la branche à jour, y compris le commit que la mise à jour vient de faire
       - name: Assembler le site (gabarit actuel + dernières données)
         if: steps.config.outputs.pret
         run: |

@@ -13,9 +13,10 @@ on:
         type: boolean
         default: false
 concurrency: maj   # une seule mise à jour à la fois: pas de push simultanés
-permissions: {contents: write}
+permissions: {contents: read}   # seule la tâche « publier » peut écrire dans le dépôt
 jobs:
-  maj:
+  # Lit des fichiers venus d'autres sites (PDF, JSON, pages web): aucun droit d'écriture ici.
+  collecter:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # resultatsendirect.org est injoignable depuis les machines que GitHub loue chez AWS (environ une sur trois), et on ne choisit pas
@@ -27,7 +28,7 @@ jobs:
     steps:
       - name: Déjà fait par un essai précédent?
         id: fait
-        uses: actions/cache/restore@v5   # le cache de cette exécution n'existe qu'après un essai réussi
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25   # v5.1.0; le cache de cette exécution n'existe qu'après un essai réussi
         with:
           path: |
             data/cache
@@ -48,20 +49,16 @@ jobs:
           else
             echo "Injoignable depuis cette machine: l'essai suivant en prendra une autre."
           fi
-      # Le dépôt utilise le format d'objets SHA-256, que actions/checkout ne sait pas récupérer: checkout manuel.
-      - if: steps.source.outputs.ok
-        run: |
-          git init --object-format=sha256 .
-          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
-          git fetch --depth=1 origin "${{ github.ref_name }}"
-          git checkout -q -B "${{ github.ref_name }}" FETCH_HEAD
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1, lit les dépôts SHA-256
+        if: steps.source.outputs.ok
+        with: {ref: '${{ github.ref_name }}', persist-credentials: false}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1   # v6.3.0
         if: steps.source.outputs.ok
         with: {python-version: '3.12'}
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils   # lecture des PDF des saisons passées
         if: steps.source.outputs.ok
       # Dernières réponses de resultatsendirect.org: collecte.py s'en sert quand le site ne répond pas
-      - uses: actions/cache@v5
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25   # v5.1.0
         if: steps.source.outputs.ok
         with:
           path: |
@@ -71,15 +68,51 @@ jobs:
           restore-keys: resultats-
       - run: python3 scripts/collecte.py
         if: steps.source.outputs.ok
-      - name: Vérifier la page avant de la publier
-        if: steps.source.outputs.ok && !inputs.forcer
-        run: python3 scripts/verifier.py
-      - if: steps.source.outputs.ok
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f   # v6.0.0
+        if: steps.source.outputs.ok
+        with:
+          name: collecte
+          overwrite: true
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            docs/index.html
+            data/videos_vus.json
+            data/galeries.json
+            data/pdf_non_lus.txt
+            data/pdf_exemples.txt
+  # Vérifie le résultat de la collecte et le publie. Rien de ce qui vient de la collecte n'est exécuté: la page est refaite à partir
+  # du gabarit du dépôt et des données vérifiées.
+  publier:
+    needs: collecter
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: write}
+    env:
+      BRANCHE: ${{ github.ref_name }}
+      FORCER: ${{ inputs.forcer && '--forcer' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with: {ref: '${{ github.ref_name }}'}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1   # v6.3.0
+        with: {python-version: '3.12'}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131   # v7.0.0
+        with: {name: collecte, path: '${{ runner.temp }}/collecte'}
+      - name: Vérifier les données et refaire la page
+        run: |
+          for f in docs/index.html data/videos_vus.json data/galeries.json data/pdf_non_lus.txt data/pdf_exemples.txt; do
+            if [ -f "$RUNNER_TEMP/collecte/$f" ]; then cp "$RUNNER_TEMP/collecte/$f" "$f"; fi
+          done
+          python3 scripts/verifier.py --essai docs/index.html $FORCER
+      - name: Publier dans le dépôt
         run: |
           git config user.name "Julien Marchand" && git config user.email "julien@julienmarchand.com"
-          git add docs/index.html data/videos_vus.json data/pdf_non_lus.txt data/pdf_exemples.txt 2>/dev/null; git add docs/index.html data/videos_vus.json data/galeries.json && (git diff --cached --quiet || git commit -m "Mise à jour des résultats") && (git push origin HEAD:"${{ github.ref_name }}" || (git pull --rebase origin "${{ github.ref_name }}" && git push origin HEAD:"${{ github.ref_name }}"))
+          git add docs/index.html data
+          if git diff --cached --quiet; then echo "Rien de nouveau à publier."; exit 0; fi
+          git commit -m "Mise à jour des résultats"
+          git push origin "HEAD:refs/heads/$BRANCHE" || (git pull --rebase origin "$BRANCHE" && git push origin "HEAD:refs/heads/$BRANCHE")
   deployer:
-    needs: maj
+    needs: publier
     uses: ./.github/workflows/deployer.yml
     with: {environnement: '${{ inputs.environnement }}'}
     secrets: inherit

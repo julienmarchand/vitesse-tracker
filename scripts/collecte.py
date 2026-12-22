@@ -8,6 +8,7 @@ Aucune dépendance: bibliothèque standard de Python 3.9+.
 import time, argparse, collections, csv, html.parser, io, json, os, re, shutil, subprocess, sys, unicodedata, urllib.error, urllib.parse, urllib.request, xml.etree.ElementTree as ET
 from datetime import date, timedelta
 from decimal import Decimal
+from verifier import generer_page, lien_permis
 
 import os
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # racine du dépôt (scripts/ est un cran plus bas)
@@ -97,6 +98,7 @@ _EN_PANNE = set()           # serveurs qui n'ont répondu à aucun essai: on ne 
 def telecharger(url, entetes, delai):
     """Contenu de l'URL (octets). Réessaie avec un délai qui double quand le serveur ne répond pas ou renvoie une erreur
     passagère (5xx, 429); une autre erreur HTTP (404, 403...) est définitive."""
+    if not url.startswith('https://'): raise ValueError(f'adresse refusée (https seulement): {url}')
     hote = urllib.parse.urlsplit(url).netloc
     if hote in _EN_PANNE: raise OSError(f'{hote} ne répond pas, essai sauté')
     for attente in (*ATTENTES, None):
@@ -211,9 +213,13 @@ def lire_lp(cache, hors_ligne, evenements, lignes):
             r = json.loads(brut)
             for c in r['tabCoureurs']:
                 g = c['stCoureurGénéral']; st = c['sAnnotation'] or None
+                try:   # la source peut être piratée: on n'accepte que des nombres
+                    rang = None if c['nPositionFinale'] in (None, '') else int(c['nPositionFinale'])
+                    tm = int(c['duFinal'])
+                except (TypeError, ValueError): print(f'  ! {dossier}: ligne ignorée, rang ou temps invalide', file=sys.stderr); continue
                 lignes.append(('r', dossier, g['sNomComplet'].strip(), nom_club(g['sEquipe'], connus), f"cat. {g['sCategorie']}", g['sCategorie'],
-                               [c['sCourse'], f"{r['rDistance']} m", 'Finale', c['nPositionFinale'],
-                                None if (st or c['duFinal'] <= 0) else ms(c['duFinal']), 0, st]))
+                               [c['sCourse'], f"{r['rDistance']} m", 'Finale', rang,
+                                None if (st or tm <= 0) else ms(tm), 0, st]))
         if len(lignes) > n0: evenements.append(ev)
 
 def saison(d):
@@ -272,6 +278,7 @@ def lire_videos(cache, hors_ligne):
         if not xml: continue
         for e in ET.fromstring(xml).findall('a:entry', ns):
             u = e.find('a:link', ns).get('href')
+            if not lien_permis(u): continue
             vus[u] = {'t': e.find('a:title', ns).text, 'u': u, 'd': e.find('a:published', ns).text[:10]}
     json.dump(sorted(vus.values(), key=lambda v: v['d']), open(VIDEOS_VUS, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     return list(vus.values())
@@ -377,7 +384,7 @@ def lire_page_galeries(page):
     out, titre, g = [], [], None
     for t, u in p.lignes:
         if u:
-            if g and re.match(r'https?://[\w-]+\.pixieset\.com/.', u): out.append({**g, 'u': u}); g = None
+            if g and lien_permis(u) and re.match(r'https://[\w-]+\.pixieset\.com/.', u): out.append({**g, 'u': u}); g = None
             titre = []
         elif re.match(r'\W*(?:#\d+\s*:\s*)?20\d\d-\d', t) and dates_galerie(t):
             d, f = dates_galerie(t)
@@ -564,7 +571,7 @@ class _Liens(html.parser.HTMLParser):
         if tag in ('h1', 'h2', 'h3', 'h4'): self._h = ''
         elif tag == 'a' and self.actif:
             href = dict(attrs).get('href') or ''
-            if 'publicationsports.com' in href and '/767/' in href: self._a = [href, '']
+            if lien_permis(href) and 'publicationsports.com/767/' in href: self._a = [href, '']
     def handle_data(self, d):
         if self._h is not None: self._h += d
         if self._a is not None: self._a[1] += d
@@ -684,9 +691,7 @@ def main():
     data = {'saisons': sorted({e['saison'] for e in evenements}, reverse=True), 'events': evenements, 'videos': videos, 'galeries': galeries, 'chronos': chronos, 'skaters': patineurs,
             'clubs': officiels}
     modele = open(a.modele, encoding='utf-8').read()
-    donnees = json.dumps(data, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
-    html, n = re.subn(r'/\*DATA\*/.*?/\*FIN\*/', lambda _: donnees, modele, count=1, flags=re.S)
-    if not n: sys.exit('Marqueurs /*DATA*/.../*FIN*/ introuvables dans ' + a.modele)
+    html = generer_page(modele, data)
     open(a.sortie, 'w', encoding='utf-8').write(html)
     print(f"{len(evenements)} compétitions, {len(patineurs)} patineurs, {len(videos)} compétitions avec vidéo, {len(galeries)} avec photos -> {a.sortie}")
 
