@@ -51,11 +51,13 @@ jobs:
         run: |
           install -m 700 -d ~/.ssh
           (umask 077 && printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > ~/.ssh/deploiement)
+          # Clé publique du serveur: l'envoi est refusé si un autre serveur répond. À remplacer si Namecheap change de serveur ou de clé.
+          echo 'hebergement ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEP6zx/n+b0IaNmT2SXQdD2nrBiJh7uAugzVtksJTnCH' > ~/.ssh/serveurs
           # Pas de --delete: le dossier contient aussi des fichiers de cPanel (.htaccess, .well-known...)
           # Le serveur ne répond pas toujours aux machines de GitHub: jusqu'à 5 essais, avec une attente qui double (10, 20, 40, 80 s)
           for attente in 10 20 40 80 0; do
             rsync -rltz --chmod=D755,F644 --delay-updates \
-              -e "ssh -p 21098 -i $HOME/.ssh/deploiement -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20" \
+              -e "ssh -p 21098 -i $HOME/.ssh/deploiement -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/serveurs -o HostKeyAlias=hebergement -o ConnectTimeout=20" \
               "$RUNNER_TEMP/site/" "$DEPLOY_USER@$DEPLOY_HOST:${DEPLOY_PATH%/}/" && exit 0
             echo "Envoi sans succès (attente: $attente s)."; sleep "$attente"
           done
