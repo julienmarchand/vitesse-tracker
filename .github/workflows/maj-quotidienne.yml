@@ -79,8 +79,6 @@ jobs:
             docs/index.html
             data/videos_vus.json
             data/galeries.json
-            data/pdf_non_lus.txt
-            data/pdf_exemples.txt
   # Vérifie le résultat de la collecte et le publie. Rien de ce qui vient de la collecte n'est exécuté: la page est refaite à partir
   # du gabarit du dépôt et des données vérifiées.
   publier:
@@ -100,7 +98,7 @@ jobs:
         with: {name: collecte, path: '${{ runner.temp }}/collecte'}
       - name: Vérifier les données et refaire la page
         run: |
-          for f in docs/index.html data/videos_vus.json data/galeries.json data/pdf_non_lus.txt data/pdf_exemples.txt; do
+          for f in docs/index.html data/videos_vus.json data/galeries.json; do
             if [ -f "$RUNNER_TEMP/collecte/$f" ]; then cp "$RUNNER_TEMP/collecte/$f" "$f"; fi
           done
           python3 scripts/verifier.py --essai docs/index.html $FORCER

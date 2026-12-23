@@ -59,6 +59,10 @@ class Page(unittest.TestCase):
         self.assertTrue(verifier.dangers(donnees(rang=PIEGE)))
         self.assertTrue(verifier.dangers(donnees(pdf='javascript:alert(1)')))
 
+    def test_hors_moteurs_de_recherche(self):
+        with open(os.path.join(RACINE, 'scripts', 'modele.html'), encoding='utf-8') as f:
+            self.assertIn('<meta name="robots" content="noindex">', f.read())
+
     def test_script_intact(self):
         with open(os.path.join(RACINE, 'scripts', 'modele.html'), encoding='utf-8') as f: modele = f.read()
         d = donnees(nom='<!--<script></script>')

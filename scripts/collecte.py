@@ -630,12 +630,13 @@ def lire_pdfs(a, evenements, lignes):
                 del lignes[n0:]; rapport.append((saison_txt, l, 'date introuvable ou hors saison', '')); continue
             evenements.append({'code': code, 'nom': nom, 'circuit': l['sec'], 'date': debut, 'debut': debut, 'fin': fin,
                                'fin_plus1': (date.fromisoformat(fin) + timedelta(1)).isoformat(), 'type': type_pdf(t), 'pdf': l['u']})
+    # Rapports de diagnostic: gardés dans le cache, jamais publiés (ils contiennent des noms et des âges de mineurs)
     if rapport:
-        with open(os.path.join(DATA, 'pdf_non_lus.txt'), 'w', encoding='utf-8') as f:
+        with open(os.path.join(dossier, 'pdf_non_lus.txt'), 'w', encoding='utf-8') as f:
             for s, l, err, debut in rapport: f.write(f"{s} | {l['t']} | {l['sec']} | {l['u']}\n    -> {err}\n{debut}\n\n")
-        print(f'  ! {len(rapport)} fichiers PDF non lus: voir data/pdf_non_lus.txt', file=sys.stderr)
+        print(f'  ! {len(rapport)} fichiers PDF non lus: voir {f.name}', file=sys.stderr)
     if exemples:
-        with open(os.path.join(DATA, 'pdf_exemples.txt'), 'w', encoding='utf-8') as f:  # un exemple complet (90 lignes) par type de format inconnu
+        with open(os.path.join(dossier, 'pdf_exemples.txt'), 'w', encoding='utf-8') as f:  # un exemple complet (90 lignes) par type de format inconnu
             for sig, (titre, extrait) in exemples.items(): f.write(f'===== {titre}\n{extrait}\n\n')
 
 def main():
