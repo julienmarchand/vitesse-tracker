@@ -77,6 +77,7 @@ th,td{padding:8px 16px;text-align:left;white-space:nowrap;border-bottom:1px soli
 /* Page « À propos » et son lien, en haut à droite de chaque entête */
 .banner .apropos{float:right;margin:-6px -10px 0 12px;padding:6px 10px;color:#fff;font-size:.9rem;font-weight:600;text-decoration:none}.banner .apropos:hover{text-decoration:underline}
 .texte{max-width:68ch}.texte p,.texte ul{margin:8px 0 0}.texte ul{padding-left:22px}.texte li+li{margin-top:6px}
+.texte .soutien{display:inline-block;margin-top:6px;padding:10px 16px;border-radius:8px;background:var(--ice);color:#fff;font-weight:600;text-decoration:none}.texte .soutien:hover{text-decoration:underline}
 </style></head><body><main>
 <div id="accueil">
 <header class="banner"><a class="apropos" href="#a-propos">À propos</a><p class="sub"><span id="nev"></span></p>
@@ -188,19 +189,15 @@ addEventListener("hashchange",route);
 // ---- Page « À propos » ----
 const LIEN_APROPOS='<a class="apropos" href="#a-propos">À propos</a>';
 ROUTES["a-propos"]=()=>{
-  const der=DATA.events.reduce((a,b)=>!a||b.date>a.date?b:a,null),s=[...DATA.saisons].sort();
   $("page").innerHTML=`<header class="banner"><a class="retour" href="#">← Tous les patineurs</a><h1>À propos</h1></header>
 <div class="texte">
-<p>Ce site rassemble les résultats de compétitions de patinage de vitesse au Québec. Il permet aux patineurs, à leurs proches et à leurs entraîneurs de suivre une saison au même endroit et de revoir les courses en vidéo.</p>
+<p>Parent de patineur de vitesse, j’étais aussi tanné de scroller dans les longs vidéos sur la chaîne Youtube de Patinage de Vitesse Québec pour trouver les courses de ma fille. Ainsi, en combinant les résultats publiés sur le site de PVQ, les vidéos enregistrés lors des compétitions et les photographies mises à disposition, ce site permet de trouver facilement ce qu’on cherche, que ça soit un patineur en particulier ou une compétition passée.</p>
 <h2>Ce que vous y trouverez</h2>
 <ul>
 <li><b>Le profil de chaque patineur</b> : ses courses, ses meilleurs temps et l’évolution de ses temps par distance.</li>
 <li><b>La page de chaque compétition</b> : les résultats par course, les temps et, s’il est disponible, le classement.</li>
 <li><b>Les vidéos et les photos</b>, quand elles existent. Le symbole ▶ à côté d’une course ouvre la vidéo au moment du départ.</li>
 </ul>
-<h2>Compétitions couvertes</h2>
-<p>En courte piste : les compétitions interrégionales et provinciales, ainsi que les Championnats québécois 10-12 ans. En longue piste : la Coupe Jeunesse. Les résultats de courte piste et de longue piste sont toujours présentés séparément, car leurs temps ne se comparent pas.</p>
-${s.length?`<p>${s.length>1?`Saisons ${esc(s[0])} à ${esc(s[s.length-1])}`:`Saison ${esc(s[0])}`}. Compétition la plus récente : ${esc(nomComp(der))}, ${fdr(der)}.</p>`:""}
 <h2>D’où viennent les données</h2>
 <p>Les résultats de la saison en cours viennent de resultatsendirect.org. Ceux des saisons passées sont extraits des documents PDF officiels, accessibles depuis la page de chaque compétition. Les vidéos et les photos restent sur les sites où elles ont été publiées.</p>
 <h2>À garder en tête</h2>
@@ -210,6 +207,9 @@ ${s.length?`<p>${s.length>1?`Saisons ${esc(s[0])} à ${esc(s[s.length-1])}`:`Sai
 <li>Les résultats ne sont pas affichés en direct. Ils sont ajoutés lors des mises à jour du site.</li>
 <li>Les meilleurs temps sont calculés seulement à partir des compétitions présentes sur le site.</li>
 </ul>
+<h2>Soutenir le site</h2>
+<p>Le site est gratuit, mais son hébergement et son nom de domaine ont un coût. Si le site vous est utile, vous pouvez contribuer à ces frais.</p>
+<p><a class="soutien" href="https://buymeacoffee.com/julienmarchand" target="_blank" rel="noopener">Soutenir le site sur Buy Me a Coffee</a></p>
 </div>`;
   return "À propos";
 };
