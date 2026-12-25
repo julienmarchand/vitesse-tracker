@@ -74,9 +74,12 @@ th,td{padding:8px 16px;text-align:left;white-space:nowrap;border-bottom:1px soli
 .bulle{position:absolute;z-index:2;pointer-events:none;width:max-content;max-width:230px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 16px rgba(16,24,40,.16);padding:8px 10px;font-size:.82rem;line-height:1.35}
 .bulle div{color:var(--mut)}.bulle b{color:var(--ink);font-size:.95rem;font-variant-numeric:tabular-nums}
 @media(max-width:520px){.banner{padding:14px 18px 18px}#page h1{font-size:1.6rem}}
+/* Page « À propos » et son lien, en haut à droite de chaque entête */
+.banner .apropos{float:right;margin:-6px -10px 0 12px;padding:6px 10px;color:#fff;font-size:.9rem;font-weight:600;text-decoration:none}.banner .apropos:hover{text-decoration:underline}
+.texte{max-width:68ch}.texte p,.texte ul{margin:8px 0 0}.texte ul{padding-left:22px}.texte li+li{margin-top:6px}
 </style></head><body><main>
 <div id="accueil">
-<header class="banner"><p class="sub"><span id="nev"></span></p>
+<header class="banner"><a class="apropos" href="#a-propos">À propos</a><p class="sub"><span id="nev"></span></p>
 <h1>Résultats des patineurs</h1></header>
 <div class="row"><div><label for="saison">Saison</label><select id="saison"></select></div><div><label for="circuit">Circuit</label><select id="circuit"></select></div>
 <div class="q"><label for="club">Club</label><select id="club"></select></div>
@@ -166,21 +169,50 @@ $("q").addEventListener("input",renderList);$("club").addEventListener("change",
 $("saison").addEventListener("change",e=>{saison=e.target.value;fillCircuits();fillClubs();renderList()});
 $("circuit").addEventListener("change",e=>{circ=e.target.value;fillClubs();renderList()});
 if(!DATA.skaters.length)$("accueil").insertAdjacentHTML("beforeend",'<p class="note">Aucune donnée. Ouvrez <b>index.html</b>, généré par <code>python3 collecte.py</code>, et non ce gabarit.</p>');
-// ---- Pages (#route/identifiant) ----
+// ---- Pages (#route/identifiant, ou #route seule) ----
 // Chaque route remplit #page à partir de l'identifiant et renvoie le titre de la page, ou null si l'identifiant est inconnu.
 const ROUTES={},TITRE=document.title;
 let yAccueil=0;
 function route(){
-  let[,nom,id]=location.hash.match(/^#([a-z]+)\/(.+)$/)||[];
+  let[,nom,id]=location.hash.match(/^#([a-z-]+)(?:\/(.+))?$/)||[];
   try{id=id&&decodeURIComponent(id)}catch{id=null}
   const retour=$("accueil").hidden;
   if(!retour)yAccueil=scrollY;
   $("page").hidden=false;   // visible avant le rendu: les graphiques mesurent leur largeur
-  const titre=id&&Object.hasOwn(ROUTES,nom)?ROUTES[nom](id):null;
+  const titre=Object.hasOwn(ROUTES,nom)?ROUTES[nom](id):null;
   $("accueil").hidden=!!titre;$("page").hidden=!titre;document.title=titre||TITRE;
   if(titre){scrollTo(0,0);const h1=$("page").querySelector("h1");h1.tabIndex=-1;h1.focus({preventScroll:true})}else if(retour)scrollTo(0,yAccueil);
 }
 addEventListener("hashchange",route);
+
+// ---- Page « À propos » ----
+const LIEN_APROPOS='<a class="apropos" href="#a-propos">À propos</a>';
+ROUTES["a-propos"]=()=>{
+  const der=DATA.events.reduce((a,b)=>!a||b.date>a.date?b:a,null),s=[...DATA.saisons].sort();
+  $("page").innerHTML=`<header class="banner"><a class="retour" href="#">← Tous les patineurs</a><h1>À propos</h1></header>
+<div class="texte">
+<p>Ce site rassemble les résultats de compétitions de patinage de vitesse au Québec. Il permet aux patineurs, à leurs proches et à leurs entraîneurs de suivre une saison au même endroit et de revoir les courses en vidéo.</p>
+<h2>Ce que vous y trouverez</h2>
+<ul>
+<li><b>Le profil de chaque patineur</b> : ses courses, ses meilleurs temps et l’évolution de ses temps par distance.</li>
+<li><b>La page de chaque compétition</b> : les résultats par course, les temps et, s’il est disponible, le classement.</li>
+<li><b>Les vidéos et les photos</b>, quand elles existent. Le symbole ▶ à côté d’une course ouvre la vidéo au moment du départ.</li>
+</ul>
+<h2>Compétitions couvertes</h2>
+<p>En courte piste : les compétitions interrégionales et provinciales, ainsi que les Championnats québécois 10-12 ans. En longue piste : la Coupe Jeunesse. Les résultats de courte piste et de longue piste sont toujours présentés séparément, car leurs temps ne se comparent pas.</p>
+${s.length?`<p>${s.length>1?`Saisons ${esc(s[0])} à ${esc(s[s.length-1])}`:`Saison ${esc(s[0])}`}. Compétition la plus récente : ${esc(nomComp(der))}, ${fdr(der)}.</p>`:""}
+<h2>D’où viennent les données</h2>
+<p>Les résultats de la saison en cours viennent de resultatsendirect.org. Ceux des saisons passées sont extraits des documents PDF officiels, accessibles depuis la page de chaque compétition. Les vidéos et les photos restent sur les sites où elles ont été publiées.</p>
+<h2>À garder en tête</h2>
+<ul>
+<li>Ce site n’est pas une source officielle. En cas de différence, les résultats officiels font foi.</li>
+<li>Les données sont recueillies automatiquement : une erreur ou un oubli est possible, et le départ d’une course dans la vidéo peut être décalé.</li>
+<li>Les résultats ne sont pas affichés en direct. Ils sont ajoutés lors des mises à jour du site.</li>
+<li>Les meilleurs temps sont calculés seulement à partir des compétitions présentes sur le site.</li>
+</ul>
+</div>`;
+  return "À propos";
+};
 
 // ---- Page d'une compétition ----
 const lienComp=code=>"#competition/"+encodeURIComponent(code);
@@ -214,7 +246,7 @@ ROUTES.competition=code=>{
   const v=DATA.videos[code]||[],gal=(DATA.galeries||{})[code]||[],pl=(n,m)=>`${n} ${m}${n>1?"s":""}`;
   const opts=(tous,l)=>`<option value="">${tous}</option>`+l.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("");
   $("page").innerHTML=`<a class="retour" href="#">← Toutes les compétitions</a>
-<header class="banner"><p class="sub">${esc(TYPES[e.type])} · ${esc(e.circ)} · ${esc(e.saison)}</p><h1>${esc(nomComp(e))}</h1>
+<header class="banner">${LIEN_APROPOS}<p class="sub">${esc(TYPES[e.type])} · ${esc(e.circ)} · ${esc(e.saison)}</p><h1>${esc(nomComp(e))}</h1>
 <p class="infos">${fdr(e)} · ${pl(ps.length,"patineur")} · ${pl(clubs.length,"club")}${nc?" · "+pl(nc,"course"):""}</p>
 ${v.length||e.pdf||gal.length?`<div class="cvids">${v.map((x,k)=>`<a href="${esc(x.u)}" target="_blank" rel="noopener" title="${esc(x.t)}">▶ ${libVideo(v,k)}</a>`).join("")}${gal.map((g,k)=>`<a href="${esc(g.u)}" target="_blank" rel="noopener" title="${esc(g.t)}">${CAMERA} ${gal.length<2?"Voir les photos":`Photos ${k+1}`}</a>`).join("")}${e.pdf?`<a href="${esc(e.pdf)}" target="_blank" rel="noopener">Résultats officiels (PDF)</a>`:""}</div>`:""}</header>
 <div class="onglets">${vues.map(([k,l])=>`<button type="button" data-vue="${k}">${l}</button>`).join("")}</div>
@@ -301,7 +333,7 @@ function renderProfil(){
   const clubs=[...new Set(toutes.map(c=>s.e[c].cl))].reverse();
   const seuls=ds.filter(([,ps])=>new Set(ps.map(p=>p.c)).size<2).map(([d])=>d),traces=ds.filter(([d])=>!seuls.includes(d));
   const pbs=ds.map(([d,ps])=>{const m=meilleur(ps);return `<div class="pb"><b>${esc(m.v)}</b><small>${esc(d)} · ${fdr(EV[m.c])}</small></div>`}).join("");
-  $("page").innerHTML=`<header class="banner"><a class="retour" href="#">← Tous les patineurs</a><h1>${esc(s.n)}</h1>
+  $("page").innerHTML=`<header class="banner">${LIEN_APROPOS}<a class="retour" href="#">← Tous les patineurs</a><h1>${esc(s.n)}</h1>
 <p class="infos">${[clubs[0]+(clubs.length>1?` (avant : ${clubs.slice(1).join(", ")})`:""),der.a].filter(Boolean).map(esc).join(" · ")}</p></header>
 <div class="pfiltres">${types.length>1?`<div class="seg" role="group" aria-label="Type de piste">${types.map(t=>`<button type="button" data-t="${t}" aria-pressed="${t===prof.t}">${TYPES[t]}</button>`).join("")}</div>`:""}
 <div><label for="psaison">Saison</label><select id="psaison"><option value="">Toutes les saisons</option>${saisons.map(x=>`<option${x===prof.s?" selected":""}>${x}</option>`).join("")}</select></div></div>
